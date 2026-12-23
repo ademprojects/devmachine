@@ -453,8 +453,14 @@ common_cron_jobs:
 - `nexus_url`, `proxy_url` — abgeleitet; `proxy_url` = `proxy_local_url`.
 - `devmachine_dnf_repo_*` — Konfiguration des Nexus-DNF-Repos (Name, URL, GPG).
 - `devmachine_npm_registry_url`, `devmachine_pip_index_url`, `devmachine_pyenv_mirror_url` — Mirror-URLs.
+- `devmachine_uv_default_index_url` / `devmachine_pipenv_pypi_mirror_url` (Default jeweils
+  `devmachine_pip_index_url`) — `UV_DEFAULT_INDEX` für uv und `PIPENV_PYPI_MIRROR` für pipenv; beide
+  Tools lesen weder `pip.conf` noch `PIP_INDEX_URL`. Leer = Zeile entfällt (Default pypi.org über
+  den Proxy). poetry hat keine globale Variable — dort die Quelle pro Projekt in `pyproject.toml`
+  setzen (`[[tool.poetry.source]]`).
 - `common_nexus_profile_path` (Default `/etc/profile.d/devmachine-nexus.sh`), `common_nexus_no_proxy`
-  (Default `localhost,127.0.0.1`) — Inhalt des Profile-Snippets (PIP_INDEX_URL + HTTP/HTTPS_PROXY).
+  (Default `localhost,127.0.0.1`) — Inhalt des Profile-Snippets (`PIP_INDEX_URL`, `UV_DEFAULT_INDEX`,
+  `PIPENV_PYPI_MIRROR`, `HTTP(S)_PROXY`, `NO_PROXY`).
 
 `common_packages`-Rolle:
 

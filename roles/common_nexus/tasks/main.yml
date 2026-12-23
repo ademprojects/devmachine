@@ -17,6 +17,12 @@
     content: |
       # Managed by Ansible role common_nexus. Do not edit by hand.
       export PIP_INDEX_URL="{{ devmachine_pip_index_url }}"
+      {% if devmachine_uv_default_index_url | length > 0 %}
+      export UV_DEFAULT_INDEX="{{ devmachine_uv_default_index_url }}"
+      {% endif %}
+      {% if devmachine_pipenv_pypi_mirror_url | length > 0 %}
+      export PIPENV_PYPI_MIRROR="{{ devmachine_pipenv_pypi_mirror_url }}"
+      {% endif %}
       export HTTP_PROXY="{{ proxy_url }}"
       export HTTPS_PROXY="{{ proxy_url }}"
       export http_proxy="{{ proxy_url }}"

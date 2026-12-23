@@ -35,6 +35,12 @@ devmachine_dnf_gpgkey: "{{ nexus_url }}/rhel9-baseos/RPM-GPG-KEY-RHEL-9"
 devmachine_npm_registry_url: "{{ nexus_url }}/npm-group/"
 devmachine_pyenv_mirror_url: "{{ nexus_url }}/pyenv-mirror/"
 devmachine_pip_index_url: "{{ nexus_url }}/pypi/simple/"
+# Python tools that ignore pip.conf / PIP_INDEX_URL get their own variable in
+# /etc/profile.d. Empty = line omitted (tool default pypi.org via proxy).
+#   uv:     UV_DEFAULT_INDEX (uv >= 0.4.23; replaces the deprecated UV_INDEX_URL)
+#   pipenv: PIPENV_PYPI_MIRROR (replaces pypi.org sources in Pipfiles)
+devmachine_uv_default_index_url: "{{ devmachine_pip_index_url }}"
+devmachine_pipenv_pypi_mirror_url: "{{ devmachine_pip_index_url }}"
 
 # Shell defaults written to /etc/profile.d
 common_nexus_profile_path: /etc/profile.d/devmachine-nexus.sh
