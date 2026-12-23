@@ -20,6 +20,9 @@ common_nexus_no_proxy: "localhost,127.0.0.1,.firma.intern"
 devmachine_nexus_scheme: https
 devmachine_nexus_fqdn: nexus.firma.intern
 
+# Node.js-Mirror für manuelles `nvm install` (Raw-Proxy-Repo auf nodejs.org/dist).
+app_nvm_nodejs_mirror_url: "{{ nexus_url }}/nodejs-dist"
+
 # --- Benutzer -----------------------------------------------------------------
 # Alle Personen, die eine devmachine bekommen können. Welcher davon Besitzer
 # eines Hosts ist, legt host_vars/<host>/main.yml über vm_owner fest.

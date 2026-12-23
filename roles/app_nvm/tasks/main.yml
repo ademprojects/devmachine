@@ -77,8 +77,14 @@
     content: |
       if [ -s "$HOME/{{ app_nvm_install_subdir }}/nvm.sh" ]; then
         export NVM_DIR="$HOME/{{ app_nvm_install_subdir }}"
+        {{ app_nvm_mirror_line }}
         \. "$NVM_DIR/nvm.sh"
       fi
+  vars:
+    app_nvm_mirror_line: >-
+      {{ ('export NVM_NODEJS_ORG_MIRROR="' ~ app_nvm_nodejs_mirror_url ~ '"')
+         if app_nvm_nodejs_mirror_url | length > 0
+         else '# NVM_NODEJS_ORG_MIRROR: nvm default (nodejs.org)' }}
 
 # ----- offline install: extract Node tarballs directly into NVM_DIR ---------
 # `nvm install vX.Y.Z` validates the version against ${NVM_NODEJS_ORG_MIRROR}/index.tab

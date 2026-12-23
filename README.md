@@ -300,9 +300,10 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   (Default `[v24.15.0, v22.22.3]`, beide LTS). Jeder Eintrag muss als Binary + SHASUMS in
   `files/` liegen.
 - `app_nvm_node_default` — welche der Versionen `nvm alias default` setzt (Default `v24.15.0`).
-- `app_nvm_nodejs_mirror_url` — `NVM_NODEJS_ORG_MIRROR`-Wert. Default ist eine `file://`-URL
-  auf das lokal aufgebaute Mirror unter `{{ install_dir }}/nodejs-dist/<ver>/` — so läuft
-  `nvm install` ohne Netzwerk-Fetch (weder Nexus noch nodejs.org).
+- `app_nvm_nodejs_mirror_url` — optionaler `NVM_NODEJS_ORG_MIRROR` für manuelles `nvm install`
+  auf der Maschine (die Rolle selbst ruft `nvm install` nicht auf). Default leer = nvm-Default
+  `nodejs.org` über den Proxy. Für Nexus z.B. `"{{ nexus_url }}/nodejs-dist"` (Raw-Proxy-Repo
+  auf `https://nodejs.org/dist/`).
 - `app_nvm_set_default` — Default-Alias über `nvm alias default` setzen.
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.
@@ -392,7 +393,9 @@ common_cron_jobs:
 
 `common_packages`-Rolle:
 
-- `common_packages_dnf_config_path` (Default `/etc/dnf.conf`).
+- `common_packages_dnf_config_path` (Default `/etc/dnf/dnf.conf`) — die Datei, die dnf auf RHEL 9
+  liest; `/etc/yum.conf` ist nur ein Symlink darauf. Eine von älteren Rollenversionen geschriebene
+  `/etc/dnf.conf` (wird von dnf nie gelesen) entfernt die Rolle.
 - `common_packages_proxy_url` (Default `{{ proxy_url }}`) — wird als `proxy=` in dnf.conf eingetragen.
 - `common_packages_gpgcheck`, `common_packages_installonly_limit`, `common_packages_clean_requirements_on_remove`,
   `common_packages_keepcache`, `common_packages_best`, `common_packages_skip_if_unavailable` — dnf-Optionen.
@@ -512,6 +515,45 @@ der User selbst erzeugt — das Klartext-Passwort sieht weder der Admin noch das
   über einen neuen Hash im Repo.
 - Ohne `password_hash` bleibt das Passwort unverändert (Hinweis im Lauf).
 
+SSH-Key für GitLab/GitHub (`app_keyring` + gnome-keyring):
+
+Der Private Key liegt **passphrase-verschlüsselt** im Repo; die Passphrase kennt nur der User.
+Ansible kann ihn nicht entschlüsseln (es kennt nur den Passwort-Hash) — das passiert erst beim
+Login des Users über gnome-keyring.
+
+1. Der User erzeugt den Key auf seinem eigenen Rechner. Als Passphrase am besten **dasselbe
+   Passwort wie für den `password_hash`** — dann entsperrt der Login später alles ohne Rückfrage:
+   ```bash
+   ssh-keygen -t ed25519 -C huhu@firma.intern -f ./id_ed25519
+   ```
+   Einen bestehenden Key ohne Passphrase vorher verschlüsseln: `ssh-keygen -p -f ./id_ed25519`.
+   **Nie einen Key ohne Passphrase ins Repo legen** — er wäre für jeden mit Lesezugriff nutzbar.
+2. `id_ed25519.pub` → `ssh_pubkey`, Inhalt von `id_ed25519` → `ssh_privkey` (Block-Scalar `|`,
+   alle Zeilen eingerückt, siehe Beispiel oben), `ssh_keyfilename: id_ed25519`. Per PR einreichen.
+3. Den Public Key in GitLab/GitHub hinterlegen (*Preferences → SSH Keys*).
+4. Nach dem Lauf liegt der Key unter `~/.ssh/<ssh_keyfilename>` (Modus `0600`, weiterhin
+   verschlüsselt). `pam_gnome_keyring` (xrdp, sshd) entsperrt beim Login den Login-Keyring mit dem
+   Login-Passwort; `SSH_AUTH_SOCK` zeigt auf den ssh-agent von gnome-keyring.
+5. Beim ersten `git clone`/`ssh -T git@gitlab.firma.intern` fragt gnome-keyring einmal nach der
+   Key-Passphrase. Haken bei **„Automatisch entsperren, wenn ich angemeldet bin“** setzen — die
+   Passphrase landet verschlüsselt im Login-Keyring, ab dann ist der Key nach jedem Login ohne
+   Rückfrage nutzbar.
+
+Hinweise:
+
+- Der automatische Unlock braucht einen Login **mit Passwort** (xrdp, `ssh` mit Passwort). Bei
+  SSH-Login per Key gibt es kein Passwort für PAM; dann bleibt der Keyring gesperrt und ssh fragt
+  nach der Passphrase.
+- Wird das Login-Passwort über einen neuen `password_hash` geändert, behält der Login-Keyring das
+  **alte** Passwort (der Hash wird direkt gesetzt, gnome-keyring bekommt davon nichts mit). Beim
+  nächsten Login fragt der Desktop dann nach dem alten Keyring-Passwort; dort eingeben und in
+  Seahorse (*Passwörter und Schlüssel → Anmeldung → Passwort ändern*) auf das neue setzen.
+  Alternativ `~/.local/share/keyrings/login.keyring` löschen — dabei gehen gespeicherte
+  Passphrasen und HTTPS-Tokens (`git-credential-libsecret`) verloren.
+- Root auf der Maschine sieht nur die verschlüsselte Datei; die Passphrase steht nirgends im
+  Klartext auf der Platte.
+- Noch nicht auf einer RHEL-9.6-Maschine unter xrdp/XFCE durchgetestet — beim ersten Host prüfen.
+
 Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.
 
@@ -570,9 +612,10 @@ Maven (rolle `app_maven`):
 
 nvm + Node.js (rolle `app_nvm`):
 
-- Lädt nvm-Tarball aus dem Nexus (Default `raw/nvm/nvm-0.40.4.tar.gz`), entpackt nach `~vm_owner/.nvm`.
-- Schreibt `/etc/profile.d/app-nvm.sh` (setzt `NVM_DIR`, `NVM_NODEJS_ORG_MIRROR`, sourct `nvm.sh`).
-- Installiert `app_nvm_node_versions` (Default `[v24.15.0, v22.22.3]`) per `nvm install` über das lokal aufgebaute `file://`-Mirror.
+- Entpackt den per `tools/download-tools.sh` gebündelten nvm-Tarball nach `~vm_owner/.nvm`.
+- Schreibt `/etc/profile.d/app-nvm.sh` (setzt `NVM_DIR`, optional `NVM_NODEJS_ORG_MIRROR`, sourct `nvm.sh`).
+- Entpackt die gebündelten Node-Binaries für `app_nvm_node_versions` (Default `[v24.15.0, v22.22.3]`)
+  direkt nach `~/.nvm/versions/node/<version>/` — ohne `nvm install` und ohne Mirror.
 - Setzt die Version per `nvm alias default` als Default für `vm_owner[0]`.
 
 Podman rootless:

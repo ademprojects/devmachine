@@ -23,3 +23,8 @@ app_nvm_set_default: true
 # from npm-registry (via Nexus npm-proxy) on first invocation.
 app_nvm_corepack_enabled: true
 app_nvm_npm_registry_url: "{{ devmachine_npm_registry_url }}"
+# Optional NVM_NODEJS_ORG_MIRROR for manual `nvm install` on the machine
+# (the role itself never calls it). Empty = nvm default (nodejs.org via
+# proxy). Example Nexus raw proxy of https://nodejs.org/dist/:
+#   app_nvm_nodejs_mirror_url: "{{ nexus_url }}/nodejs-dist"
+app_nvm_nodejs_mirror_url: ""
