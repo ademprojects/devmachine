@@ -1,5 +1,8 @@
 ---
-common_packages_dnf_config_path: /etc/dnf.conf
+# The file dnf actually reads on RHEL 9 (/etc/yum.conf is only a symlink to it).
+common_packages_dnf_config_path: /etc/dnf/dnf.conf
+# Stale file written by earlier versions of this role (never read by dnf).
+common_packages_legacy_dnf_config_path: /etc/dnf.conf
 common_packages_proxy_url: "{{ proxy_url }}"
 common_packages_gpgcheck: true
 common_packages_installonly_limit: 3

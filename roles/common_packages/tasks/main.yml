@@ -1,5 +1,5 @@
 ---
-- name: Write /etc/dnf.conf
+- name: Write dnf main config
   ansible.builtin.copy:
     dest: "{{ common_packages_dnf_config_path }}"
     owner: root
@@ -17,6 +17,12 @@
       {% if common_packages_proxy_url | length > 0 %}
       proxy={{ common_packages_proxy_url }}
       {% endif %}
+
+- name: Remove stale /etc/dnf.conf from earlier role versions
+  ansible.builtin.file:
+    path: "{{ common_packages_legacy_dnf_config_path }}"
+    state: absent
+  when: common_packages_legacy_dnf_config_path != common_packages_dnf_config_path
 
 - name: Update all system packages
   ansible.builtin.dnf:

@@ -393,7 +393,9 @@ common_cron_jobs:
 
 `common_packages`-Rolle:
 
-- `common_packages_dnf_config_path` (Default `/etc/dnf.conf`).
+- `common_packages_dnf_config_path` (Default `/etc/dnf/dnf.conf`) — die Datei, die dnf auf RHEL 9
+  liest; `/etc/yum.conf` ist nur ein Symlink darauf. Eine von älteren Rollenversionen geschriebene
+  `/etc/dnf.conf` (wird von dnf nie gelesen) entfernt die Rolle.
 - `common_packages_proxy_url` (Default `{{ proxy_url }}`) — wird als `proxy=` in dnf.conf eingetragen.
 - `common_packages_gpgcheck`, `common_packages_installonly_limit`, `common_packages_clean_requirements_on_remove`,
   `common_packages_keepcache`, `common_packages_best`, `common_packages_skip_if_unavailable` — dnf-Optionen.
