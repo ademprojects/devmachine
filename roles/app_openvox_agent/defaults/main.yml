@@ -9,6 +9,8 @@ app_openvox_agent_package_dir: "{{ vm_owner_home }}/apps/packages"
 
 # Additional RPMs installed alongside the agent, also from
 # roles/app_openvox_agent/files/. `sha256` is optional (empty = no pinning).
+# jig (Vox Pupuli / voxbox tooling) is fetched by tools/download-tools.sh
+# from github.com/voxpupuli/jig releases (JIG_VERSION, keep in sync).
 app_openvox_agent_extra_rpms:
   - file: jig_2.5.1_linux_amd64.rpm
     sha256: ""

@@ -245,6 +245,25 @@ curl "${curl_opts[@]}" -o "$OPENVOX_DIR/$openvox_rpm" \
   "https://yum.voxpupuli.org/openvox${OPENVOX_MAJOR}/el/9/x86_64/${openvox_rpm}"
 assert_nonempty "$OPENVOX_DIR/$openvox_rpm" "OpenVox agent ${OPENVOX_AGENT_VERSION} RPM"
 
+# ---- jig (Vox Pupuli, part of the voxbox Puppet tooling) -------------------
+# GitHub release of voxpupuli/jig; verified against the release's
+# sha256sums.txt. Keep JIG_VERSION in sync with the jig entry in
+# app_openvox_agent_extra_rpms (roles/app_openvox_agent/defaults/main.yml).
+
+JIG_VERSION="${JIG_VERSION:-2.5.1}"
+jig_rpm="jig_${JIG_VERSION}_linux_amd64.rpm"
+jig_base="https://github.com/voxpupuli/jig/releases/download/v${JIG_VERSION}"
+
+echo ">>> Downloading jig ${JIG_VERSION} RPM"
+curl "${curl_opts[@]}" -o "$OPENVOX_DIR/$jig_rpm" "${jig_base}/${jig_rpm}"
+assert_nonempty "$OPENVOX_DIR/$jig_rpm" "jig ${JIG_VERSION} RPM"
+
+jig_sums="$(mktemp)"
+curl "${curl_opts[@]}" -s -o "$jig_sums" "${jig_base}/sha256sums.txt"
+(cd "$OPENVOX_DIR" && grep " ${jig_rpm}\$" "$jig_sums" | sha256sum -c -) \
+  || { rm -f "$jig_sums"; echo "ERROR: jig checksum verification failed" >&2; exit 1; }
+rm -f "$jig_sums"
+
 echo ""
 echo "Done."
 echo ""

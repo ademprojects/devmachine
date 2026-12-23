@@ -26,8 +26,8 @@
   ansible.builtin.fail:
     msg: >-
       RPM not found at {{ role_path }}/files/{{ item.item.file }}.
-      Run `tools/download-tools.sh` on the controller (agent) or drop the file
-      there manually (extra RPMs).
+      Run `tools/download-tools.sh` on the controller to fetch it (agent + jig),
+      or drop other extra RPMs there manually.
   loop: "{{ app_openvox_agent_rpm_local_stat.results }}"
   loop_control:
     label: "{{ item.item.file }}"

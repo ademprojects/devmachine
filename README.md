@@ -104,8 +104,8 @@ Plugin-Liste in Defaults pflegen).
 bash tools/download-tools.sh
 ```
 
-Lädt Postman, Nextcloud, KeePassXC, pyenv/CPython, nvm/Node, Go, Maven, das VS Code-RPM und das
-OpenVox-Agent-RPM in die jeweiligen `roles/<rolle>/files/`. Pattern: das Skript holt
+Lädt Postman, Nextcloud, KeePassXC, pyenv/CPython, nvm/Node, Go, Maven, das VS Code-RPM sowie die
+RPMs für OpenVox-Agent und jig in die jeweiligen `roles/<rolle>/files/`. Pattern: das Skript holt
 die Quelle, du committest die Datei (oder lässt sie .gitignored), die Rolle installiert
 beim nächsten Playbook-Lauf.
 
@@ -321,7 +321,8 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_openvox_agent_sha256` — optionales Checksum-Pinning.
 - `app_openvox_agent_extra_rpms` — weitere RPMs aus `roles/app_openvox_agent/files/`, die mit dem
   Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_2.5.1_linux_amd64.rpm`.
-  Diese Datei holt `download-tools.sh` nicht, sie muss manuell nach `files/` kopiert werden.
+  `download-tools.sh` holt jig aus den GitHub-Releases von `voxpupuli/jig` (Version über
+  `JIG_VERSION`, Default `2.5.1`) und prüft es gegen die `sha256sums.txt` des Releases.
 - `app_openvox_agent_server` (Default `""`) — Puppet-Server. **Leer = Dienst `puppet` bleibt
   gestoppt und deaktiviert**, damit ein frischer Host keinen Cert-Request an einen unbekannten
   Server schickt.
