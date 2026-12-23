@@ -19,6 +19,7 @@ Ansible-Setup für eine RHEL-9.6-Entwicklermaschine mit:
 - Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → Upstream-Proxy)
 - OpenVox-Agent (Puppet-kompatibel) + `jig`, RPMs aus `roles/app_openvox_agent/files/`
 - Cronjobs per Inventory-Liste (`common_cron`)
+- RPM-Build-Toolchain (`rpmbuild`, `rpmdevtools`, `rpmlint`, …) + `~/rpmbuild`-Baum (`app_rpmbuild`)
 
 ## Voraussetzungen
 
@@ -328,6 +329,28 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   `app_openvox_agent_runinterval` (Default `30m`), `app_openvox_agent_certname` (leer = FQDN).
 - `app_openvox_agent_extra_settings` — weitere `[agent]`-Optionen als Dict.
   Leere Werte entfernen die Option aus `puppet.conf`.
+
+`app_rpmbuild`-Rolle:
+
+- Installiert `app_rpmbuild_packages`: `rpm-build`, `rpmdevtools`, `rpmlint` (EPEL),
+  `redhat-rpm-config`, `systemd-rpm-macros`, `createrepo_c`, `dnf-plugins-core`, `gcc`, `make`.
+- Legt für `vm_owner[0]` den Build-Baum `app_rpmbuild_topdir` (Default `~/rpmbuild`) mit
+  `BUILD`, `BUILDROOT`, `RPMS`, `SOURCES`, `SPECS`, `SRPMS` an und setzt `%_topdir` in
+  `~/.rpmmacros`. Weitere Macros über `app_rpmbuild_macros` (Dict). Von Hand eingetragene
+  Macros bleiben erhalten.
+- `app_rpmbuild_mock_enabled` (Default `false`) — installiert `mock` (EPEL) und nimmt
+  `vm_owner[0]` in die Gruppe `mock` auf. Die Chroot-Repos müssen über Proxy/Nexus erreichbar sein.
+
+Typischer Ablauf:
+
+```bash
+cd ~/rpmbuild/SPECS
+rpmdev-newspec foo          # Spec-Gerüst
+spectool -g -R foo.spec     # Sources nach ~/rpmbuild/SOURCES (über Proxy)
+sudo dnf builddep foo.spec  # BuildRequires installieren
+rpmbuild -ba foo.spec       # RPM + SRPM nach ~/rpmbuild/{RPMS,SRPMS}
+rpmlint ../RPMS/*/foo-*.rpm
+```
 
 `common_cron`-Rolle:
 

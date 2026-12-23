@@ -1,0 +1,35 @@
+---
+# Toolchain for building RPMs as vm_owner (rpmbuild -ba foo.spec).
+# All packages come from RHEL BaseOS/AppStream except rpmlint (EPEL on
+# RHEL 9) — the configured DNF repos must resolve them.
+app_rpmbuild_packages:
+  - rpm-build          # rpmbuild
+  - rpmdevtools        # rpmdev-newspec, rpmdev-bumpspec, spectool, …
+  - rpmlint            # spec/RPM linting (EPEL)
+  - redhat-rpm-config  # RHEL build flags, %{?dist}, debuginfo macros
+  - systemd-rpm-macros # %{_unitdir}, %systemd_post, …
+  - createrepo_c       # build local/Nexus-uploadable repo metadata
+  - dnf-plugins-core   # `dnf builddep foo.spec`
+  - gcc
+  - make
+
+# rpmbuild tree for vm_owner. %_topdir is written to ~/.rpmmacros.
+app_rpmbuild_topdir: "{{ vm_owner_home }}/rpmbuild"
+app_rpmbuild_subdirs:
+  - BUILD
+  - BUILDROOT
+  - RPMS
+  - SOURCES
+  - SPECS
+  - SRPMS
+
+# Additional macros for ~/.rpmmacros, e.g.
+#   app_rpmbuild_macros:
+#     "%packager": "Dev Team <dev@firma.intern>"
+#     "%_smp_mflags": "-j4"
+app_rpmbuild_macros: {}
+
+# mock (clean-chroot builds) — EPEL package, needs vm_owner in group `mock`
+# and repos reachable from inside the chroot (via proxy / Nexus mirror).
+# Off by default.
+app_rpmbuild_mock_enabled: false
