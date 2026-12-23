@@ -1,8 +1,4 @@
 ---
-# No separate "ensure parent dir" task — ansible.builtin.file with
-# state: directory creates intermediates. Skipping it also avoids
-# colliding with common_storage (which already owns /mnt/data with
-# vm_owner:vm_owner + mnt_t).
 - name: Ensure nvm install directory exists
   ansible.builtin.file:
     path: "{{ app_nvm_install_dir }}"
@@ -10,8 +6,6 @@
     owner: "{{ vm_owner_name }}"
     group: "{{ vm_owner_group }}"
     mode: "0755"
-    setype: user_home_t
-    seuser: system_u
 
 - name: Discover bundled nvm tarball in role files
   ansible.builtin.set_fact:
@@ -45,31 +39,34 @@
     group: "{{ vm_owner_group }}"
     creates: "{{ app_nvm_install_dir }}/nvm.sh"
 
-- name: Stat existing ~/.nvm path
-  ansible.builtin.stat:
-    path: "{{ vm_owner_home }}/{{ app_nvm_install_subdir }}"
-  register: app_nvm_home_link
+- name: Symlink ~/.nvm when nvm is installed outside the home default
+  when: app_nvm_install_dir != (vm_owner_home ~ '/' ~ app_nvm_install_subdir)
+  block:
+    - name: Stat existing ~/.nvm path
+      ansible.builtin.stat:
+        path: "{{ vm_owner_home }}/{{ app_nvm_install_subdir }}"
+      register: app_nvm_home_link
 
-- name: Refuse to clobber an existing real ~/.nvm directory
-  ansible.builtin.fail:
-    msg: >-
-      {{ vm_owner_home }}/{{ app_nvm_install_subdir }} exists as a real directory.
-      Move its contents to {{ app_nvm_install_dir }} manually and remove the directory,
-      then re-run the playbook. The role will not silently replace a real directory.
-  when:
-    - app_nvm_home_link.stat.exists
-    - app_nvm_home_link.stat.isdir
-    - not app_nvm_home_link.stat.islnk
+    - name: Refuse to clobber an existing real ~/.nvm directory
+      ansible.builtin.fail:
+        msg: >-
+          {{ vm_owner_home }}/{{ app_nvm_install_subdir }} exists as a real directory.
+          Move its contents to {{ app_nvm_install_dir }} manually and remove the directory,
+          then re-run the playbook. The role will not silently replace a real directory.
+      when:
+        - app_nvm_home_link.stat.exists
+        - app_nvm_home_link.stat.isdir
+        - not app_nvm_home_link.stat.islnk
 
-- name: Symlink ~/.nvm to data-disk install
-  ansible.builtin.file:
-    src: "{{ app_nvm_install_dir }}"
-    dest: "{{ vm_owner_home }}/{{ app_nvm_install_subdir }}"
-    state: link
-    owner: "{{ vm_owner_name }}"
-    group: "{{ vm_owner_group }}"
-    follow: false
-    force: true
+    - name: Symlink ~/.nvm to custom install dir
+      ansible.builtin.file:
+        src: "{{ app_nvm_install_dir }}"
+        dest: "{{ vm_owner_home }}/{{ app_nvm_install_subdir }}"
+        state: link
+        owner: "{{ vm_owner_name }}"
+        group: "{{ vm_owner_group }}"
+        follow: false
+        force: true
 
 - name: Write nvm shell init to /etc/profile.d
   ansible.builtin.copy:

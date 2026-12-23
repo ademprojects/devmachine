@@ -1,6 +1,6 @@
 ---
-app_postman_package_dir: "{{ common_storage_mount_point | default('/mnt/data') }}/apps/packages"
-app_postman_install_dir: "{{ common_storage_mount_point | default('/mnt/data') }}/apps/Postman"
+app_postman_package_dir: "{{ vm_owner_home }}/apps/packages"
+app_postman_install_dir: "{{ vm_owner_home }}/apps/Postman"
 app_postman_executable_name: Postman
 app_postman_symlink: /usr/local/bin/postman
 app_postman_desktop_entry: /usr/share/applications/postman.desktop

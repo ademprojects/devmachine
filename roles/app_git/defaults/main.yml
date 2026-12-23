@@ -1,5 +1,5 @@
 ---
-app_git_target_root: /mnt/data
+app_git_target_root: "{{ vm_owner_home }}"
 app_git_user_name: ""
 app_git_user_email: ""
 app_git_global_config:
@@ -17,7 +17,7 @@ app_git_global_config:
 # Example:
 # app_git_repos:
 #   - repo: git@github.com:myorg/service-a.git
-#     target: /mnt/data/work/git/service-a
+#     target: /home/<vm_owner>/work/git/service-a
 #   - repo: git@gitlab.firma.intern:team/service-b.git
-#     target: /mnt/data/work/git/service-b
+#     target: /home/<vm_owner>/work/git/service-b
 app_git_repos: []

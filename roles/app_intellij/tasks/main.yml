@@ -110,8 +110,9 @@
 # /tmp is mounted noexec on hardened RHEL builds; the IntelliJ daemon
 # (helpers, jspawnhelper, fsnotifier-shim) extracts native libs and execs
 # them, which fails with "Operation not permitted" on noexec mounts.
-# Replace the plain symlink with a wrapper that exports TMPDIR before
-# exec'ing idea.sh so every child process inherits the data-disk tmp.
+# Replace the plain symlink with a wrapper that (optionally, when
+# common_storage_tmpdir_path is set) exports TMPDIR before exec'ing idea.sh
+# so every child process inherits it.
 # `idea.vmoptions` further down sets -Djava.io.tmpdir for the JVM itself.
 
 - name: Remove any prior IntelliJ launcher symlink
@@ -129,7 +130,9 @@
       #!/bin/bash
       # Ansible-managed (roles/app_intellij). Two concerns:
       #  1. TMPDIR — IntelliJ daemon (jspawnhelper, fsnotifier-shim, native
-      #     lib extracts) execs files in TMPDIR; noexec /tmp breaks it.
+      #     lib extracts) execs files in TMPDIR; noexec /tmp breaks it. Only
+      #     exported when common_storage_tmpdir_path is set (default: /tmp,
+      #     which common_storage mounts without noexec).
       #  2. Toolchain env — XFCE menu launches go through dbus-activation,
       #     not a login shell, so /etc/profile.d/*.sh isn't sourced. Without
       #     it the Java / Go / Maven / Python / Node plugins can't auto-
@@ -146,9 +149,12 @@
       for f in /etc/profile.d/app-*.sh; do
         [ -r "$f" ] && . "$f"
       done
-      export TMPDIR="{{ common_storage_tmpdir_path | default('/mnt/data/tmp') }}"
-      export TMP="$TMPDIR"
-      export TEMP="$TMPDIR"
+      tmpdir_override="{{ common_storage_tmpdir_path | default('') }}"
+      if [ -n "$tmpdir_override" ]; then
+        export TMPDIR="$tmpdir_override"
+        export TMP="$TMPDIR"
+        export TEMP="$TMPDIR"
+      fi
       exec "{{ app_intellij_home }}/bin/idea.sh" "$@"
 
 # Resolve the per-version config dir name (e.g. "IntelliJIdea2026.1") from
@@ -174,10 +180,8 @@
   ansible.builtin.set_fact:
     app_intellij_user_config_dir: "{{ vm_owner_home }}/.config/JetBrains/{{ app_intellij_data_dir_name | trim }}"
 
-# ~/.local and ~/.cache are already symlinked to /mnt/data by app_workspace,
-# so JetBrains state (plugins under .local/share/JetBrains, indexes under
-# .cache/JetBrains) automatically lands on the data disk via those parent
-# symlinks. No JetBrains-specific symlinks needed here.
+# JetBrains state stays in its XDG default locations (plugins under
+# ~/.local/share/JetBrains, indexes under ~/.cache/JetBrains).
 
 # Offline-mode defaults: the devmachine has no outbound internet, so any
 # automated check IntelliJ makes against jetbrains.com / plugins.jetbrains.com
@@ -221,7 +225,8 @@
       plugin.advertiser.enable.suggestion=false
 
 # idea64.vmoptions is APPENDED to the bundled <IDE>/bin/idea64.vmoptions —
-# we only need the data-disk overrides here. -Djava.io.tmpdir is what the
+# we only need the TMPDIR override here (only when common_storage_tmpdir_path
+# is set). -Djava.io.tmpdir is what the
 # JVM itself uses for File.createTempFile, native lib extracts, etc.
 - name: Write user-level idea64.vmoptions (java.io.tmpdir override)
   ansible.builtin.copy:
@@ -232,7 +237,9 @@
     content: |
       # Managed by Ansible (roles/app_intellij). Appended to the bundled
       # <IDE>/bin/idea64.vmoptions at JVM startup.
-      -Djava.io.tmpdir={{ common_storage_tmpdir_path | default('/mnt/data/tmp') }}
+      {{ ('-Djava.io.tmpdir=' ~ app_intellij_tmpdir) if app_intellij_tmpdir | length > 0 else '# java.io.tmpdir: JVM default (/tmp)' }}
+  vars:
+    app_intellij_tmpdir: "{{ common_storage_tmpdir_path | default('') }}"
 
 - name: Discover IntelliJ plugin files in role files
   ansible.builtin.set_fact:

@@ -89,7 +89,7 @@ INTELLIJ_PLUGINS=(
 # regardless of build — Go / JPA Buddy / Grazie ship 262.x (= 2026.2 EAP)
 # updates that won't load on a 261.x (= 2026.1.x) IDE.
 # Find the exact value with:
-#   cat /mnt/data/apps/jetbrains/idea-*/product-info.json | jq -r .buildNumber
+#   cat ~/apps/jetbrains/idea-*/product-info.json | jq -r .buildNumber
 # Format is <code>-<build>, e.g. "IU-261.24374.151" for IDEA Ultimate
 # 2026.1.x, "IIC-261.24374.151" for IDEA Community.
 INTELLIJ_BUILD="IU-261.24374.151"

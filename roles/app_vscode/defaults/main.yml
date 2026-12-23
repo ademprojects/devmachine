@@ -3,7 +3,7 @@
 # by tools/download-tools.sh (latest stable) and land in
 # roles/app_vscode/files/ — the role auto-discovers exactly one of each.
 app_vscode_sha256: ""
-app_vscode_package_dir: "{{ common_storage_mount_point | default('/mnt/data') }}/apps/packages"
+app_vscode_package_dir: "{{ vm_owner_home }}/apps/packages"
 app_vscode_plugins_subdir: plugins
 
 # Proxy bootstrap for ~/.config/Code/User/settings.json. Written with

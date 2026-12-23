@@ -5,13 +5,12 @@
 # {{ app_go_install_base }}/<version>/, with a "current" symlink pointing at
 # the active version. Stale versioned dirs that no longer match a bundled
 # tarball get removed.
-app_go_install_base: "{{ common_storage_mount_point | default('/mnt/data') }}/apps/go"
+app_go_install_base: "{{ vm_owner_home }}/apps/go"
 app_go_symlink: /usr/local/bin/go
 app_go_gofmt_symlink: /usr/local/bin/gofmt
 app_go_profile_path: /etc/profile.d/app-go.sh
-# GOPATH (Go module cache + `go install` binaries). On the data disk so it
-# doesn't fill the 16 GB OS disk.
-app_go_gopath: "{{ common_storage_mount_point | default('/mnt/data') }}/go"
+# GOPATH (Go module cache + `go install` binaries). Go's own default ~/go.
+app_go_gopath: "{{ vm_owner_home }}/go"
 # GOPROXY → Nexus go module proxy. Override with comma-separated list if you
 # want a fallback (e.g. "{{ nexus_url }}/golang/,direct").
 app_go_proxy_url: "{{ nexus_url }}/golang/"

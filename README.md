@@ -13,7 +13,7 @@ Ansible-Setup für eine RHEL-9.6-Entwicklermaschine mit:
 - nvm + aktuelle Node-LTS via Nexus für `vm_owner[0]`
 - OpenJDK 21 + 17 (`devel`-Pakete aus RHEL AppStream), 21 als System-Default
 - Apache Maven via Nexus (systemweit) + `~vm_owner/.m2/settings.xml` mit Proxy- und Mirror-Config
-- Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `/mnt/data`)
+- Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `~/work/git`)
 - Java-Entwicklungspaketen über ein Nexus-Repository
 - Nexus-Konfiguration für `npm` und `pyenv`/`pip`
 
@@ -79,8 +79,8 @@ cp ./downloads/intellij-plugins/*.zip                 ./roles/app_intellij/files
 
 Die Rollen `app_vscode` und `app_intellij` kopieren die Dateien dann auf den Zielhost und
 installieren VS Code (systemweit, plus VSIX-Extensions für `vm_owner[0]`) bzw. IntelliJ
-(systemweit unter `{{ common_storage_mount_point }}/apps/jetbrains/idea-*` — also per Default
-`/mnt/data/apps/jetbrains/idea-*` — mit Symlink `/usr/local/bin/idea`).
+(unter `{{ vm_owner_home }}/apps/jetbrains/idea-*`, also `~/apps/jetbrains/idea-*`, mit Symlink
+`/usr/local/bin/idea`).
 
 ## VS Code- und IntelliJ-Plugins per Skript holen
 
@@ -111,9 +111,12 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 `app_workspace`-Rolle:
 
-- `app_workspace_root` (Default `{{ common_storage_mount_point }}/work`, also `/mnt/data/work`) — Verzeichnis
-  unter dem Daten-Mount für alle Projekte des Users.
-- `app_workspace_link_name` (Default `work`) — Name des Symlinks im Home-Verzeichnis.
+- `app_workspace_root` (Default `{{ vm_owner_home }}/work`, also `~/work`) — Verzeichnis für alle
+  Projekte des Users.
+- `app_workspace_link_name` (Default `work`) — Name des Symlinks im Home-Verzeichnis. Der Symlink
+  wird nur angelegt, wenn `app_workspace_root` woanders als `~/<link_name>` liegt.
+- Legt außerdem `~/apps` (Besitzer `vm_owner[0]`) an, unter dem alle App-Installs und
+  Paket-Staging-Verzeichnisse liegen.
 
 `common_sudo`-Rolle:
 
@@ -124,7 +127,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 - `app_vscode_rpm` — Dateiname des VS Code RPMs in `files/`.
 - `app_vscode_sha256` — optionale SHA256-Prüfung des RPMs.
-- `app_vscode_package_dir` — Staging-Verzeichnis für das RPM auf dem Host (Default `{{ common_storage_mount_point }}/apps/packages`, also `/mnt/data/apps/packages`).
+- `app_vscode_package_dir` — Staging-Verzeichnis für das RPM auf dem Host (Default `{{ vm_owner_home }}/apps/packages`, also `~/apps/packages`).
 - `app_vscode_plugins_subdir` — Unterverzeichnis unter `files/` für VSIX-Plugins (Default `plugins`).
   Alle `*.vsix` darin werden automatisch erkannt, auf den Host kopiert und für `vm_owner[0]`
   installiert. Drop-File → nächster Lauf zieht es hoch.
@@ -133,7 +136,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 - `app_intellij_archive` — Dateiname des IntelliJ-Tarballs in `files/`.
 - `app_intellij_sha256` — optionale SHA256-Prüfung des Tarballs.
-- `app_intellij_install_dir` — Basis für die Extraktion (Default `{{ common_storage_mount_point }}/apps/jetbrains`, also `/mnt/data/apps/jetbrains`).
+- `app_intellij_install_dir` — Basis für die Extraktion (Default `{{ vm_owner_home }}/apps/jetbrains`, also `~/apps/jetbrains`).
 - `app_intellij_symlink` — Symlink zum `idea`-Launcher.
 - `app_intellij_package_dir` — Staging-Ort des Tarballs auf dem Host.
 - `app_intellij_plugins_subdir` — Unterverzeichnis unter `files/` für Plugins (Default `plugins`).
@@ -150,7 +153,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 `app_postman`-Rolle:
 
 - `app_postman_package_dir` — Staging-Verzeichnis auf dem Host.
-- `app_postman_install_dir` (Default `{{ common_storage_mount_point }}/apps/Postman`, also `/mnt/data/apps/Postman`) — Zielverzeichnis nach Extraction.
+- `app_postman_install_dir` (Default `{{ vm_owner_home }}/apps/Postman`, also `~/apps/Postman`) — Zielverzeichnis nach Extraction.
 - `app_postman_executable_name` (Default `Postman`) — Name des Launcher-Binarys im Install-Dir.
 - `app_postman_symlink` (Default `/usr/local/bin/postman`).
 - `app_postman_desktop_entry` / `app_postman_desktop_icon` — Pfad + Icon-Pfad
@@ -161,7 +164,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 `app_git`-Rolle:
 
-- `app_git_target_root` — Pflichtwurzel für alle Repo-Targets (Default `/mnt/data`).
+- `app_git_target_root` — Pflichtwurzel für alle Repo-Targets (Default `{{ vm_owner_home }}`).
 - SSH-Key: wird von `app_keyring` aus `user_data[*].ssh_privkey` / `.ssh_pubkey` /
   `.ssh_keyfilename` deployed (via `common_vm_owner_facts` als `vm_owner_ssh_*`
   exponiert). Privater Key wird passphrase-encrypted erwartet; ist `ssh_privkey`
@@ -180,9 +183,9 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   ```yaml
   app_git_repos:
     - repo: git@github.com:org/service-a.git
-      target: /mnt/data/work/git/service-a
+      target: /home/huhu/work/git/service-a
     - repo: git@github.com:org/service-b.git
-      target: /mnt/data/work/git/service-b
+      target: /home/huhu/work/git/service-b
   ```
 
   Die Clones laufen **nicht** während des Ansible-Runs, sondern beim ersten
@@ -217,7 +220,9 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_podman_subuid_count`
 - `app_podman_enable_lingering`
 - `app_podman_verify_rootless`
-- `app_podman_storage_base` — Wurzel für Container-Storage (Default `/mnt/data/podman`).
+- `app_podman_root_graphroot` — Container-Storage für root (Default `/var/lib/containers/storage`).
+- `app_podman_user_graphroot` — rootless Container-Storage für `vm_owner[0]`
+  (Default `{{ vm_owner_home }}/.local/share/containers/storage`).
   Root nutzt `<base>/root/storage`, `vm_owner[0]` nutzt `<base>/<user>/storage`.
 - `app_podman_storage_driver` / `app_podman_storage_mount_program` — Overlay-Treiber-Konfiguration.
 - `app_podman_harbor_host` — Hostname der Harbor-Instanz (z. B. `harbor.example.com`).
@@ -362,7 +367,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `common_xrdp_ini_entries`
 - `common_xrdp_sesman_ini_entries`
 
-`common_storage`-Rolle (zwei unabhängige Concerns):
+`common_storage`-Rolle:
 
 Concern 1 — root LV mit freiem VG-Platz erweitern (Default **on**, no-op wenn nichts frei):
 
@@ -370,23 +375,20 @@ Concern 1 — root LV mit freiem VG-Platz erweitern (Default **on**, no-op wenn 
 - `common_storage_grow_root_vg` (Default `vg0`) — VG in der das Ziel-LV liegt
 - `common_storage_grow_root_lv` (Default `root`) — LV das erweitert wird (online XFS/ext4-Grow)
 
-Concern 2 — frische Daten-Disk einrichten (PV → VG → LV → FS → Mount). Default **on** weil
-diese Devmachine `/dev/sdb` als 100-GB-Daten-Disk hat; auf Hosts ohne diese Disk knallt der
-Run am „storage device not found"-Assert — dann `common_storage_setup_enabled: false` setzen.
+Concern 2 — TMPDIR umlenken (Default **off**):
 
-- `common_storage_setup_enabled` (Default `true`)
-- `common_storage_device` (Default `/dev/sdb`)
-- `common_storage_vg_name` (Default `vg_devdata`)
-- `common_storage_lv_name` (Default `lv_workspaces`)
-- `common_storage_lv_size` (Default `100%FREE`)
-- `common_storage_fs_type` (Default `xfs`)
-- `common_storage_mount_point` (Default `/mnt/data`) — wird auch von App-Rollen referenziert
-- `common_storage_mount_options`
+- `common_storage_tmpdir_path` (Default `""`) — leer entfernt eine `TMPDIR=`-Zeile aus
+  `/etc/environment`. Nur setzen, wenn `/tmp` `noexec` bleiben muss.
+
+Concern 3 — `noexec` von `/tmp` entfernen (Default **on**):
+
+- `common_storage_tmp_remove_noexec` (Default `true`)
+- `common_storage_tmp_mount_options`
 
 Übergreifend:
 
-- `vm_owner` — Liste mit genau einem User, der den Workspace-Mount besitzt und für den die
-  VS Code-Extensions installiert werden.
+- `vm_owner` — Liste mit genau einem User. In dessen Home liegen Apps, Workspace und Toolchains,
+  und für ihn werden die VS Code-Extensions installiert.
 
 Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.
@@ -405,7 +407,7 @@ Git-Workspace:
   (TOFU beim ersten Connect, ab dem zweiten Clone strikt). Wer pinnen will, kann `~/.ssh/known_hosts`
   selbst befüllen (z.B. per host_vars).
 - Repos werden über `app_git_repos` als Liste von `{repo, target}`-Dicts konfiguriert. `target`
-  ist immer ein absoluter Pfad **unter `/mnt/data`** (oder `app_git_target_root`, falls überschrieben).
+  ist immer ein absoluter Pfad **unter `app_git_target_root`** (Default: Home von `vm_owner[0]`).
 - Geklont wird beim ersten User-Login durch das Autostart-Script (nicht im Ansible-Run): es lädt
   den Key via `ssh-add` in den gnome-keyring-Agent, klont alle Repos und löscht sich selbst, sobald
   jedes `target/.git` existiert. Fehlt `ssh_privkey` in `user_data`, gibt die Rolle einen Hinweis
@@ -454,9 +456,9 @@ nvm + Node.js (rolle `app_nvm`):
 Podman rootless:
 
 - Rolle `app_podman` installiert podman + slirp4netns/fuse-overlayfs/crun + `policycoreutils-python-utils`.
-- Container-Storage wird auf `/mnt/data/podman/{root,<vm_owner>}/storage` umgezogen
-  (steuerbar via `app_podman_storage_base`). SELinux-Kontext `container_var_lib_t` wird per
-  `semanage fcontext` registriert und mit `restorecon` angewendet.
+- Container-Storage liegt an den Standard-Orten (`/var/lib/containers/storage` für root,
+  `~/.local/share/containers/storage` rootless), steuerbar via `app_podman_root_graphroot` /
+  `app_podman_user_graphroot`. Die SELinux-Policy kennt diese Pfade bereits.
 - `/etc/containers/registries.conf` enthält Harbor (`app_podman_harbor_host`) als ersten
   Eintrag in `unqualified-search-registries`. Harbor wird über den bereits konfigurierten
   HTTP/HTTPS-Proxy aus `/etc/profile.d/devmachine-nexus.sh` erreicht.
@@ -501,35 +503,38 @@ xrdp / XFCE:
   (RHEL 9.6 hat XFCE/xrdp nicht in den Standard-Repos — typischerweise EPEL oder ein
   entsprechender Nexus-Mirror).
 
-Storage / Workspace-Mount:
+Storage:
 
-`common_storage` hat **zwei unabhängige Concerns**, beide standardmäßig **aktiv**:
+`common_storage` hat drei unabhängige Concerns:
 
-- **Concern 1 — root LV erweitern**: nutzt freien Platz in einer bestehenden VG (Default `vg0`) um
-  das Root-LV (Default `root`) zu vergrößern. Online-Grow für XFS / ext4 über
+- **Concern 1 — root LV erweitern** (Default aktiv): nutzt freien Platz in einer bestehenden VG
+  (Default `vg0`) um das Root-LV (Default `root`) zu vergrößern. Online-Grow für XFS / ext4 über
   `community.general.lvol` mit `size: +100%FREE resizefs: true`. No-op wenn die VG nicht existiert
   oder 0 Byte free hat. Deaktivieren via `common_storage_grow_root_enabled: false`.
-- **Concern 2 — Daten-Disk einrichten**: legt einen LVM-Stack (PV → VG `vg_devdata` → LV
-  `lv_workspaces` → XFS) auf einer dedizierten Disk an (Default `/dev/sdb`) und mountet sie unter
-  `common_storage_mount_point` (Default `/mnt/data`). Deaktivieren via
-  `common_storage_setup_enabled: false` (notwendig auf Hosts ohne `/dev/sdb`).
+- **Concern 2 — TMPDIR** (Default aus): `common_storage_tmpdir_path` setzt `TMPDIR` systemweit in
+  `/etc/environment`. Leer (Default) entfernt den Eintrag.
+- **Concern 3 — `/tmp` ohne `noexec`** (Default aktiv): systemd-Drop-in für `tmp.mount` bzw.
+  Umschreiben des `/etc/fstab`-Eintrags; Änderungen lösen einen Reboot aus.
 
-- `vm_owner` muss als Liste mit genau einem Eintrag gesetzt sein (z. B. `vm_owner: ['huhu']`).
-  Der Mountpoint gehört diesem User; die primäre Gruppe wird automatisch aus passwd/group aufgelöst.
-- Die Rolle bricht ab, wenn das Device bereits gemountet ist, die Root-Partition trägt oder
-  eine nicht-LVM-Signatur enthält (Schutz vor versehentlichem Daten-Wipe). Bestehende LVM-Strukturen
-  werden idempotent erkannt.
-- LVM-CLI via `ansible.builtin.command`; root-Extend via `community.general.lvol`.
-- App-Installs landen unter `{{ common_storage_mount_point }}/apps/...` (also `/mnt/data/apps/...`)
-  statt auf `/opt`, um den OS-Disk klein zu halten. Betroffen: app_intellij, app_postman,
-  app_nextcloud, app_keepassxc; staging-Verzeichnisse von app_vscode und app_chrome.
-- Workspace-Pfad der `app_workspace`-Rolle (Default `/mnt/data/work`) und Podman-Container-Storage
-  (`app_podman_storage_base`, Default `/mnt/data/containers`) liegen ebenfalls unter dem Mount.
+Eine separate Daten-Disk (früher `/mnt/data`) wird nicht mehr eingerichtet. Alles liegt im Home
+von `vm_owner[0]`:
+
+- App-Installs und Paket-Staging unter `~/apps/...` (`app_intellij`, `app_postman`, `app_nextcloud`,
+  `app_keepassxc`, `app_maven`, `app_go`; Staging von `app_vscode`, `app_intellij`, `app_chrome`,
+  `app_postman` unter `~/apps/packages`).
+- Toolchains an ihren Standard-Orten: `~/.nvm`, `~/.pyenv`, `~/.m2` (inkl. `repository`), `~/go`.
+- Workspace `~/work`, Nextcloud-Sync `~/nc`.
+
+**Migration bestehender Hosts mit `/mnt/data`:** Die Rollen legen keine Symlinks mehr auf die
+Daten-Disk an und räumen alte auch nicht ab. Vor dem ersten Lauf die alten Symlinks im Home
+(`~/.cache`, `~/.local`, `~/.npm`, `~/.pip`, `~/node_modules`, `~/.npm-global`, `~/.vscode*`,
+`~/.m2`, `~/.java`, `~/.nvm`, `~/.pyenv`, `~/work`) durch echte Verzeichnisse ersetzen, z.B.
+`rm ~/.m2 && rsync -a /mnt/data/maven/ ~/.m2/`. Danach den Mount aus `/etc/fstab` entfernen.
 
 Workspace:
 
-- `vm_owner[0]` bekommt einen Workspace unter `{{ app_workspace_root }}` (Default `/mnt/data/work/`)
-  + Symlink `~/{{ app_workspace_link_name }}` (Default `~/work`).
+- `vm_owner[0]` bekommt einen Workspace unter `{{ app_workspace_root }}` (Default `~/work`).
+  Ein Symlink `~/{{ app_workspace_link_name }}` entsteht nur bei abweichendem `app_workspace_root`.
 
 ## Ausführung
 
