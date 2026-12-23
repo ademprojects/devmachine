@@ -467,6 +467,41 @@ Concern 3 — `noexec` von `/tmp` entfernen (Default **on**):
 
 - `vm_owner` — Liste mit genau einem User. In dessen Home liegen Apps, Workspace und Toolchains,
   und für ihn werden die VS Code-Extensions installiert.
+- `user_data` — Liste mit den Daten je User; der Eintrag mit `username == vm_owner[0]` wird
+  verwendet (`common_vm_owner_facts`):
+
+  ```yaml
+  user_data:
+    - username: huhu
+      fullname: Hu Hu
+      email: huhu@firma.intern
+      ssh_keyfilename: id_ed25519
+      ssh_pubkey: "ssh-ed25519 AAAA… huhu@firma.intern"
+      ssh_privkey: |          # passphrase-verschlüsselt, Passphrase kennt nur der User
+        -----BEGIN OPENSSH PRIVATE KEY-----
+        …
+      password_hash: "$6$…"   # optional, siehe „Login-Passwort“
+  ```
+
+Login-Passwort (`common_vm_owner_password`):
+
+Das Linux-Passwort von `vm_owner[0]` (u.a. für den xrdp-Login) wird aus einem **Hash** gesetzt, den
+der User selbst erzeugt — das Klartext-Passwort sieht weder der Admin noch das Repo:
+
+1. Der User erzeugt den Hash (Eingabe ohne Echo, landet nicht in der Shell-History):
+   ```bash
+   openssl passwd -6
+   ```
+2. Die Ausgabe (`$6$…`) kommt als `password_hash` in seinen `user_data`-Eintrag, z.B. per PR.
+   Empfohlen: zusätzlich mit `ansible-vault encrypt_string` verschlüsseln, denn ein Hash im
+   Repo lässt sich offline per Brute Force angreifen — ein starkes Passwort ist Pflicht.
+
+- Akzeptiert werden nur crypt-Hashes (`$6$` SHA-512, `$y$` yescrypt, `$5$` SHA-256). Ein
+  versehentlich eingetragenes Klartext-Passwort bricht den Lauf ab, bevor es `/etc/shadow` erreicht.
+- `common_vm_owner_password_update` (Default `always`): Das Inventory ist maßgeblich — ein
+  späteres `passwd` auf der Maschine wird beim nächsten Lauf zurückgesetzt. Passwortwechsel also
+  über einen neuen Hash im Repo.
+- Ohne `password_hash` bleibt das Passwort unverändert (Hinweis im Lauf).
 
 Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.

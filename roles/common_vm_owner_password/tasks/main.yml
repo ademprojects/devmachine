@@ -1,0 +1,26 @@
+---
+- name: Validate vm_owner password hash format
+  ansible.builtin.assert:
+    that:
+      - vm_owner_password_hash is match(common_vm_owner_password_hash_regex)
+    fail_msg: >-
+      user_data password_hash for {{ vm_owner_name }} is not a crypt hash
+      ($6$…, $y$… or $5$…). Generate it with `openssl passwd -6` — never put
+      the plaintext password into the inventory.
+    quiet: true
+  when: vm_owner_password_hash | default('') | length > 0
+
+- name: Set vm_owner password from hash
+  ansible.builtin.user:
+    name: "{{ vm_owner_name }}"
+    password: "{{ vm_owner_password_hash }}"
+    update_password: "{{ common_vm_owner_password_update }}"
+  when: vm_owner_password_hash | default('') | length > 0
+  no_log: true
+
+- name: Report missing password hash
+  ansible.builtin.debug:
+    msg: >-
+      No password_hash set for {{ vm_owner_name }} in user_data — password
+      left unchanged (xrdp login needs one; see README).
+  when: vm_owner_password_hash | default('') | length == 0
