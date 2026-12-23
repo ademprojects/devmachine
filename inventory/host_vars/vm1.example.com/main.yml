@@ -1,0 +1,11 @@
+---
+# Host-spezifische Werte für vm1.example.com (BEISPIELDATEN).
+# Verzeichnisname == Inventory-Hostname. Für weitere Hosts
+# inventory/host_vars/<hostname>/main.yml anlegen.
+
+# Besitzer dieser Maschine; muss als username in user_data
+# (group_vars/devmachines/main.yml) vorkommen.
+vm_owner:
+  - huhu
+
+# Host-eigene Secrets: ansible-vault create inventory/host_vars/vm1.example.com/vault.yml
