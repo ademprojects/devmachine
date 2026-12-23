@@ -118,7 +118,7 @@
     path: "{{ app_intellij_symlink }}"
     state: absent
 
-- name: Write IntelliJ launcher wrapper (sets TMPDIR before exec)
+- name: Write IntelliJ launcher wrapper (TMPDIR + toolchain env)
   ansible.builtin.copy:
     dest: "{{ app_intellij_symlink }}"
     owner: root
@@ -126,8 +126,25 @@
     mode: "0755"
     content: |
       #!/bin/bash
-      # Ansible-managed (roles/app_intellij). Forces TMPDIR onto the data
-      # disk so IntelliJ + every child process avoids noexec /tmp.
+      # Ansible-managed (roles/app_intellij). Two concerns:
+      #  1. TMPDIR — IntelliJ daemon (jspawnhelper, fsnotifier-shim, native
+      #     lib extracts) execs files in TMPDIR; noexec /tmp breaks it.
+      #  2. Toolchain env — XFCE menu launches go through dbus-activation,
+      #     not a login shell, so /etc/profile.d/*.sh isn't sourced. Without
+      #     it the Java / Go / Maven / Python / Node plugins can't auto-
+      #     detect their toolchains on first project open (JAVA_HOME, GOROOT/
+      #     GOPATH/GOPROXY/GOSUMDB, M2_HOME/MAVEN_HOME, NVM_DIR, PYENV_ROOT).
+      #     Glob covers every app-*.sh (java/go/maven/pyenv/nvm/keyring-ssh/
+      #     podman/cli-bash) — they all only export env, no shell-state side
+      #     effects, so it's safe to source them blindly.
+      # Safety net: dbus-activated processes can start with PATH="" — without
+      # this, profile.d's PATH=$GOROOT/bin:$M2_HOME/bin:$PATH would drop the
+      # base system PATH (/usr/bin, /usr/local/bin) and leave the IDE unable
+      # to spawn even `git` or `bash`.
+      [ -z "$PATH" ] && export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+      for f in /etc/profile.d/app-*.sh; do
+        [ -r "$f" ] && . "$f"
+      done
       export TMPDIR="{{ common_storage_tmpdir_path | default('/mnt/data/tmp') }}"
       export TMP="$TMPDIR"
       export TEMP="$TMPDIR"
