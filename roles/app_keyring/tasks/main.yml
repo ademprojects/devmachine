@@ -56,31 +56,40 @@
     group: "{{ vm_owner_group }}"
     mode: "0700"
 
-- name: Deploy passphrase-encrypted private SSH key for vm_owner
+# One file pair per entry of vm_owner_ssh_keys (user_data ssh_keys). Keys
+# stay passphrase-encrypted; gnome-keyring's agent offers every key that has
+# a matching .pub next to it.
+- name: Deploy passphrase-encrypted private SSH keys for vm_owner
   ansible.builtin.copy:
-    content: "{{ vm_owner_ssh_privkey }}"
-    dest: "{{ vm_owner_home }}/.ssh/{{ vm_owner_ssh_keyfilename }}"
+    content: "{{ item.privkey }}"
+    dest: "{{ vm_owner_home }}/.ssh/{{ item.filename }}"
     owner: "{{ vm_owner_name }}"
     group: "{{ vm_owner_group }}"
     mode: "0600"
-  when: vm_owner_ssh_privkey | length > 0
+  loop: "{{ vm_owner_ssh_keys }}"
+  loop_control:
+    label: "{{ item.filename }}"
+  when: item.privkey | default('') | length > 0
   no_log: true
 
-- name: Deploy public SSH key for vm_owner
+- name: Deploy public SSH keys for vm_owner
   ansible.builtin.copy:
-    content: "{{ vm_owner_ssh_pubkey }}"
-    dest: "{{ vm_owner_home }}/.ssh/{{ vm_owner_ssh_keyfilename }}.pub"
+    content: "{{ item.pubkey }}"
+    dest: "{{ vm_owner_home }}/.ssh/{{ item.filename }}.pub"
     owner: "{{ vm_owner_name }}"
     group: "{{ vm_owner_group }}"
     mode: "0644"
-  when: vm_owner_ssh_pubkey | length > 0
+  loop: "{{ vm_owner_ssh_keys }}"
+  loop_control:
+    label: "{{ item.filename }}.pub"
+  when: item.pubkey | default('') | length > 0
 
 - name: Report missing user SSH key in user_data
   ansible.builtin.debug:
     msg: >-
-      No ssh_privkey set for {{ vm_owner_name }} in user_data;
+      No SSH private key set for {{ vm_owner_name }} in user_data (ssh_keys);
       they need to drop a key into ~/.ssh/ manually after first login.
-  when: vm_owner_ssh_privkey | length == 0
+  when: not vm_owner_ssh_has_privkey | bool
 
 - name: Configure ~/.ssh/config to auto-add unlocked keys to the agent
   ansible.builtin.blockinfile:
@@ -102,10 +111,12 @@
 #     - host: github.com
 #       hostname: ssh.github.com
 #       port: 443
+#       identity_file: id_ed25519_github   # optional, default: first key
 - name: Add ProxyCommand entries to ~/.ssh/config for hosts behind HTTPS proxy
   vars:
     ph: "{{ item.proxy_host | default(proxy_intern_host) }}"
     pp: "{{ item.proxy_port | default(proxy_intern_port) }}"
+    idf: "{{ item.identity_file | default(vm_owner_ssh_keyfilename) }}"
   ansible.builtin.blockinfile:
     path: "{{ vm_owner_home }}/.ssh/config"
     create: true
@@ -119,8 +130,10 @@
           Port {{ item.port | default(22) }}
           User {{ item.user | default('git') }}
           ProxyCommand socat - PROXY:{{ ph }}:%h:%p,proxyport={{ pp }}
-          IdentityFile ~/.ssh/{{ vm_owner_ssh_keyfilename }}
+      {% if idf | length > 0 %}
+          IdentityFile ~/.ssh/{{ idf }}
           IdentitiesOnly yes
+      {% endif %}
   loop: "{{ vm_owner_ssh_proxy_hosts | default([]) }}"
   loop_control:
     label: "{{ item.host }}"

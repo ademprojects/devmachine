@@ -60,12 +60,12 @@
 - name: Report missing SSH key (clone autostart will not be deployed)
   ansible.builtin.debug:
     msg: >-
-      No ssh_privkey configured for {{ vm_owner_name }};
+      No SSH private key configured for {{ vm_owner_name }};
       skipping autostart for {{ app_git_repos | length }} repo clone(s).
-      Add ssh_privkey to user_data and re-run the playbook to pick them up.
+      Add a key to user_data ssh_keys and re-run the playbook to pick them up.
   when:
     - app_git_repos | length > 0
-    - vm_owner_ssh_privkey | length == 0
+    - not vm_owner_ssh_has_privkey | bool
 
 # Pre-create each repo's target directory so the generated VS Code workspace
 # (devmachine.code-workspace) and IntelliJ recent projects open cleanly even
@@ -100,7 +100,7 @@
     mode: "0755"
   when:
     - app_git_repos | length > 0
-    - vm_owner_ssh_privkey | length > 0
+    - vm_owner_ssh_has_privkey | bool
 
 - name: Ensure ~/.config/autostart exists for vm_owner
   ansible.builtin.file:
@@ -111,7 +111,7 @@
     mode: "0755"
   when:
     - app_git_repos | length > 0
-    - vm_owner_ssh_privkey | length > 0
+    - vm_owner_ssh_has_privkey | bool
 
 - name: Deploy clone-repos script for first-login autostart
   ansible.builtin.template:
@@ -122,7 +122,7 @@
     mode: "0755"
   when:
     - app_git_repos | length > 0
-    - vm_owner_ssh_privkey | length > 0
+    - vm_owner_ssh_has_privkey | bool
 
 - name: Deploy autostart entry for clone-repos script
   ansible.builtin.template:
@@ -133,7 +133,7 @@
     mode: "0644"
   when:
     - app_git_repos | length > 0
-    - vm_owner_ssh_privkey | length > 0
+    - vm_owner_ssh_has_privkey | bool
 
 # IDE bootstrap files. Both rendered with force: false — Ansible only seeds them
 # on first deploy, IDEs (or the user) own them afterwards. To refresh after an

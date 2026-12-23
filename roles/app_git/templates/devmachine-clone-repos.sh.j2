@@ -9,7 +9,13 @@ set -uo pipefail
 LOG="${HOME}/.local/state/devmachine-clone-repos.log"
 AUTOSTART="${HOME}/.config/autostart/devmachine-clone-repos.desktop"
 SELF="$(readlink -f "$0")"
-KEY="${HOME}/.ssh/{{ vm_owner_ssh_keyfilename }}"
+# Every private key from user_data ssh_keys; all are loaded into the agent so
+# repos on different hosts (GitLab, GitHub, …) can use different keys.
+KEYS=(
+{% for key in vm_owner_ssh_keys if key.privkey | default('') | length > 0 %}
+    "${HOME}/.ssh/{{ key.filename }}"
+{% endfor %}
+)
 
 mkdir -p "$(dirname "$LOG")"
 exec >>"$LOG" 2>&1
@@ -17,8 +23,20 @@ exec >>"$LOG" 2>&1
 echo
 echo "=== $(date -Is) clone run starting (pid $$) ==="
 
-if [ ! -r "$KEY" ]; then
-    echo "missing key $KEY — aborting"
+# (counter instead of the array-length expansion: its "{" + "#" would open a
+# Jinja comment in this template)
+present_keys=()
+present_count=0
+for key in "${KEYS[@]}"; do
+    if [ -r "$key" ]; then
+        present_keys+=("$key")
+        present_count=$((present_count + 1))
+    else
+        echo "WARNING: missing key $key — skipping it" >&2
+    fi
+done
+if [ "$present_count" -eq 0 ]; then
+    echo "no readable SSH key in ~/.ssh — aborting"
     exit 1
 fi
 
@@ -42,10 +60,12 @@ echo "SSH_AUTH_SOCK=${SSH_AUTH_SOCK:-<unset>}"
 echo "SSH_ASKPASS=${SSH_ASKPASS:-<unset>}"
 echo "DISPLAY=${DISPLAY:-<unset>}"
 
-# Pre-load the key so we get one askpass prompt instead of one per repo.
-ssh-add "$KEY" </dev/null || echo "ssh-add returned non-zero — check the values above" >&2
+# Pre-load the keys so we get one askpass prompt per key instead of one per repo.
+ssh-add "${present_keys[@]}" </dev/null || echo "ssh-add returned non-zero — check the values above" >&2
 
-export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+# No -i/IdentitiesOnly here: the agent offers every loaded key, and per-host
+# IdentityFile entries in ~/.ssh/config (vm_owner_ssh_proxy_hosts) still apply.
+export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new"
 
 all_done=1
 failed=()
