@@ -12,6 +12,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=tools/versions.sh
+. "$SCRIPT_DIR/versions.sh"
 VSCODE_DIR="$REPO_ROOT/roles/app_vscode/files/plugins"
 INTELLIJ_DIR="$REPO_ROOT/roles/app_intellij/files/plugins"
 
@@ -92,7 +94,8 @@ INTELLIJ_PLUGINS=(
 #   cat ~/apps/jetbrains/idea-*/product-info.json | jq -r .buildNumber
 # Format is <code>-<build>, e.g. "IU-261.24374.151" for IDEA Ultimate
 # 2026.1.x, "IIC-261.24374.151" for IDEA Community.
-INTELLIJ_BUILD="IU-261.24374.151"
+# Value: intellij_build in inventory/group_vars/all/versions.json.
+INTELLIJ_BUILD="${INTELLIJ_BUILD:-$(version_of intellij_build)}"
 # ------------------------------------------------------------------------------
 
 curl_opts=( --fail --location --retry 3 --connect-timeout 15 --show-error --silent )

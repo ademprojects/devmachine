@@ -11,12 +11,11 @@ app_nvm_install_subdir: .nvm
 # tooling that assumes ~/.nvm (incl. profile.d's $HOME/.nvm check) keeps working.
 app_nvm_install_dir: "{{ vm_owner_home }}/{{ app_nvm_install_subdir }}"
 app_nvm_profile_path: /etc/profile.d/app-nvm.sh
-# Keep in sync with NODE_VERSIONS in tools/download-tools.sh.
-app_nvm_node_versions:
-  - v24.15.0   # Krypton LTS
-  - v22.22.3   # Jod LTS
+# Versions come from inventory/group_vars/all/versions.json (node.*), the
+# same file tools/download-tools.sh reads — maintain them only there.
+app_nvm_node_versions: "{{ devmachine_versions.node.versions }}"
 # Which of the installed versions becomes `nvm alias default`.
-app_nvm_node_default: v24.15.0
+app_nvm_node_default: "{{ devmachine_versions.node.default }}"
 app_nvm_set_default: true
 # Run `corepack enable` after each Node install — provides yarn + pnpm shims
 # in the Node version's bin/. Corepack downloads the actual package manager

@@ -11,7 +11,8 @@
       - ('apache-maven-' ~ item ~ '-bin.tar.gz') in app_maven_tarball_files
     fail_msg: >-
       apache-maven-{{ item }}-bin.tar.gz not in roles/app_maven/files/.
-      Run `MAVEN_VERSIONS="{{ app_maven_versions | join(' ') }}" tools/download-tools.sh`
+      Add the version to inventory/group_vars/all/versions.json (maven.versions) and run
+      `tools/download-tools.sh`
       on the controller. Bundled tarballs:
       {{ app_maven_tarball_files | join(', ') | default('none', true) }}.
   loop: "{{ app_maven_versions }}"

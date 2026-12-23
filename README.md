@@ -109,6 +109,31 @@ RPMs für OpenVox-Agent und jig in die jeweiligen `roles/<rolle>/files/`. Patter
 die Quelle, du committest die Datei (oder lässt sie .gitignored), die Rolle installiert
 beim nächsten Playbook-Lauf.
 
+### Versionen zentral pflegen (`versions.json`)
+
+Alle gebündelten Versionen stehen **einmal** in `inventory/group_vars/all/versions.json`
+(Variable `devmachine_versions`). Die Download-Skripte lesen die Datei über `tools/versions.sh`
+(python3), Ansible lädt sie als `group_vars` für alle Hosts, und die Rollen-Defaults verweisen
+darauf (z.B. `app_nvm_node_versions: "{{ devmachine_versions.node.versions }}"`).
+
+| Schlüssel | Verwendet von |
+|---|---|
+| `python.versions` / `python.default` | `app_pyenv_python_versions` / `app_pyenv_python_default` |
+| `node.versions` / `node.default` | `app_nvm_node_versions` / `app_nvm_node_default` |
+| `maven.versions` / `maven.default` | `app_maven_versions` / `app_maven_default_version` |
+| `openvox_agent` | `app_openvox_agent_version` |
+| `jig` | Dateiname in `app_openvox_agent_extra_rpms` |
+| `go`, `vscode`, `nextcloud`, `keepassxc`, `pyenv`, `nvm` | nur Download; die Rollen erkennen die Datei per Auto-Discovery |
+| `intellij_build` | `tools/download-ide-plugins.sh` (kompatible Plugin-Versionen) |
+
+`"latest"` heißt: neuestes Release zum Zeitpunkt des Downloads (bei `vscode` die aktuelle
+Stable). Ablauf bei einem Versionswechsel: Wert in `versions.json` ändern →
+`tools/download-tools.sh` laufen lassen → Playbook. Ein einmaliges Überschreiben per
+Umgebungsvariable (`GO_VERSION=…`, `NODE_VERSIONS="…"` usw.) geht weiterhin, dann melden die
+Rollen aber fehlende Dateien, solange `versions.json` nicht mitgezogen wird. Einzelne Hosts
+können die Rollenvariablen (z.B. `app_nvm_node_default`) in `host_vars` überschreiben — die
+Dateien müssen dafür gebündelt sein.
+
 ## Konfiguration
 
 Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und können via `-e`
@@ -258,10 +283,10 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   Die Rolle macht Auto-Discovery per glob `pyenv-*.tar.gz` und failt klar wenn 0 oder >1 Files
   da sind (gleiches Pattern wie Postman/Nextcloud/KeePassXC).
 - `app_pyenv_python_versions` — Liste der zu installierenden Python-Versionen
-  (Default `["3.14.5", "3.12.13"]`). Jedes `Python-<ver>.tar.xz` muss in `files/` liegen
+  (Default aus `versions.json`: `python.versions`). Jedes `Python-<ver>.tar.xz` muss in `files/` liegen
   (download-tools.sh holt das); die Rolle assertet das vor dem Build und legt die Tarballs
   in `${PYENV_ROOT}/cache/` ab, damit `pyenv install` keine Netzwerk-Fetches macht.
-- `app_pyenv_python_default` — welche der Versionen `pyenv global` setzt (Default `3.14.5`).
+- `app_pyenv_python_default` — welche der Versionen `pyenv global` setzt (Default `python.default`).
 - `app_pyenv_python_build_mirror_url` — Fallback-Mirror für `pyenv install` falls Cache miss
   (default zeigt auf Nexus, wird aber nicht erreicht solange der Cache vorgeladen ist).
 - `app_pyenv_pip_index_url` — pip-Index für `~vm_owner/.pip/pip.conf` (Default = `devmachine_pip_index_url`).
@@ -280,9 +305,10 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 `app_maven`-Rolle:
 
-- `app_maven_version` — Maven-Version (Default `3.9.16`).
-- `app_maven_archive_url` — Nexus-Pfad zum Maven-Tarball (Default leitet sich aus `app_maven_version` ab).
-- `app_maven_install_base` — Basis für die Extraktion (Default `/opt`; resultiert in `/opt/apache-maven-X.Y.Z`).
+- `app_maven_versions` / `app_maven_default_version` — gebündelte Maven-Versionen und die aktive
+  (Default aus `versions.json`: `maven.versions` / `maven.default`). Tarballs holt `download-tools.sh`.
+- `app_maven_install_base` — Basis für die Extraktion (Default `~/apps/maven`, je Version ein Verzeichnis
+  plus `current`-Symlink).
 - `app_maven_symlink` — Symlink zum `mvn`-Launcher (Default `/usr/local/bin/mvn`).
 - `app_maven_profile_path` — Pfad zum Profile-Snippet (setzt `M2_HOME`, `MAVEN_HOME`, `PATH`).
 - `app_maven_nexus_repository` — URL des Maven-Repositories in Nexus (`<mirror>` in `settings.xml`).
@@ -293,13 +319,13 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 `app_nvm`-Rolle:
 
 - nvm-Tarball + Node-Binaries werden auf dem Controller per `tools/download-tools.sh` aus
-  GitHub bzw. nodejs.org gezogen und landen in `roles/app_nvm/files/` als `nvm-<ver>.tar.gz`,
-  `node-<ver>-linux-x64.tar.xz` und `node-<ver>-SHASUMS256.txt`. Die Rolle macht Auto-Discovery
+  GitHub bzw. nodejs.org gezogen und landen in `roles/app_nvm/files/` als `nvm-<ver>.tar.gz`
+  und `node-<ver>-linux-x64.tar.xz`. Die Rolle macht Auto-Discovery
   per glob.
 - `app_nvm_node_versions` — Liste der zu installierenden Node-Versionen
-  (Default `[v24.15.0, v22.22.3]`, beide LTS). Jeder Eintrag muss als Binary + SHASUMS in
+  (Default aus `versions.json`: `node.versions`). Jeder Eintrag muss als Binary in
   `files/` liegen.
-- `app_nvm_node_default` — welche der Versionen `nvm alias default` setzt (Default `v24.15.0`).
+- `app_nvm_node_default` — welche der Versionen `nvm alias default` setzt (Default `node.default`).
 - `app_nvm_nodejs_mirror_url` — optionaler `NVM_NODEJS_ORG_MIRROR` für manuelles `nvm install`
   auf der Maschine (die Rolle selbst ruft `nvm install` nicht auf). Default leer = nvm-Default
   `nodejs.org` über den Proxy. Für Nexus z.B. `"{{ nexus_url }}/nodejs-dist"` (Raw-Proxy-Repo
@@ -325,14 +351,13 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 `app_openvox_agent`-Rolle:
 
 - Installiert `openvox-agent-<version>.el9.x86_64.rpm` aus `roles/app_openvox_agent/files/`
-  (per `tools/download-tools.sh` von `yum.voxpupuli.org`; Version dort über
-  `OPENVOX_AGENT_VERSION`).
-- `app_openvox_agent_version` (Default `8.34.0-1`) — muss zur heruntergeladenen Datei passen.
+  (per `tools/download-tools.sh` von `yum.voxpupuli.org`).
+- `app_openvox_agent_version` (Default aus `versions.json`: `openvox_agent`).
 - `app_openvox_agent_sha256` — optionales Checksum-Pinning.
 - `app_openvox_agent_extra_rpms` — weitere RPMs aus `roles/app_openvox_agent/files/`, die mit dem
-  Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_2.5.1_linux_amd64.rpm`.
-  `download-tools.sh` holt jig aus den GitHub-Releases von `voxpupuli/jig` (Version über
-  `JIG_VERSION`, Default `2.5.1`) und prüft es gegen die `sha256sums.txt` des Releases.
+  Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_<jig>_linux_amd64.rpm` mit
+  `jig` aus `versions.json`. `download-tools.sh` holt jig aus den GitHub-Releases von
+  `voxpupuli/jig` und prüft es gegen die `sha256sums.txt` des Releases.
 - `app_openvox_agent_server` (Default `""`) — Puppet-Server. **Leer = Dienst `puppet` bleibt
   gestoppt und deaktiviert**, damit ein frischer Host keinen Cert-Request an einen unbekannten
   Server schickt.

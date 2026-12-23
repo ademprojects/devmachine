@@ -4,11 +4,10 @@
 # The role auto-discovers them, extracts each into a versioned dir, and
 # points a "current" symlink at the active default version.
 #
-# Keep app_maven_versions in sync with MAVEN_VERSIONS in download-tools.sh.
-app_maven_versions:
-  - "3.9.16"
-  - "3.9.12"
-app_maven_default_version: "3.9.16"
+# Versions come from inventory/group_vars/all/versions.json (maven.*), the
+# same file tools/download-tools.sh reads — maintain them only there.
+app_maven_versions: "{{ devmachine_versions.maven.versions }}"
+app_maven_default_version: "{{ devmachine_versions.maven.default }}"
 
 app_maven_install_base: "{{ vm_owner_home }}/apps/maven"
 # /usr/local/bin/mvn -> {{ install_base }}/current/bin/mvn (active default).
