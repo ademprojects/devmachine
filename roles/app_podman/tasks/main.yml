@@ -321,6 +321,11 @@
     HOME: "{{ vm_owner_home }}"
     XDG_RUNTIME_DIR: "/run/user/{{ vm_owner_uid }}"
     REGISTRY_AUTH_FILE: "{{ vm_owner_home }}/.config/containers/auth.json"
+    # Belt and braces: containers.conf [engine] env already sets the proxy,
+    # but registries are only reachable via the proxy, so pass it explicitly.
+    HTTP_PROXY: "{{ app_podman_proxy_url }}"
+    HTTPS_PROXY: "{{ app_podman_proxy_url }}"
+    NO_PROXY: "{{ app_podman_no_proxy }}"
   loop: "{{ app_podman_image_check.results | default([]) }}"
   loop_control:
     label: "{{ item.item }}"
