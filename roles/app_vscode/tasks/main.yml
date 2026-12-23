@@ -181,8 +181,11 @@
     msg: >-
       {{ vm_owner_home }}/{{ item.item }} exists as a real directory.
       Move it to the data disk and remove, then re-run:
-        rsync -a {{ vm_owner_home }}/{{ item.item }}/ {{ common_storage_mount_point | default('/mnt/data') }}/vscode/{{ item.item | regex_replace('^\\.', '') }}/
+        rsync -a {{ vm_owner_home }}/{{ item.item }}/ {{ app_vscode_migrate_target }}/
         rm -rf {{ vm_owner_home }}/{{ item.item }}
+  vars:
+    app_vscode_migrate_target: >-
+      {{ common_storage_mount_point | default('/mnt/data') }}/vscode/{{ item.item | regex_replace('^\\.', '') }}
   loop: "{{ app_vscode_dir_stat.results }}"
   loop_control:
     label: "{{ item.item }}"
@@ -201,7 +204,7 @@
     follow: false
     force: true
   loop:
-    - { link: .vscode,        dest: vscode }
+    - { link: .vscode, dest: vscode }
     - { link: .vscode-server, dest: vscode-server }
     - { link: .vscode-shared, dest: vscode-shared }
   loop_control:

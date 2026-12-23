@@ -49,8 +49,9 @@
 # idea-IU-262.5752.32) and use it as the unarchive `creates` guard so the
 # extract is a no-op once that dir is present. Old idea-* dirs that don't
 # match the current archive get wiped — current one is preserved.
+# `tar -t` only lists the archive (unarchive has no list mode), hence noqa.
 - name: Resolve IntelliJ tarball top-level directory name
-  ansible.builtin.shell:
+  ansible.builtin.shell:  # noqa: command-instead-of-module
     cmd: >-
       tar -tzf {{ (app_intellij_package_dir ~ '/' ~ app_intellij_archive) | quote }} 2>/dev/null
       | head -1 | cut -d/ -f1
