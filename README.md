@@ -300,9 +300,10 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   (Default `[v24.15.0, v22.22.3]`, beide LTS). Jeder Eintrag muss als Binary + SHASUMS in
   `files/` liegen.
 - `app_nvm_node_default` — welche der Versionen `nvm alias default` setzt (Default `v24.15.0`).
-- `app_nvm_nodejs_mirror_url` — `NVM_NODEJS_ORG_MIRROR`-Wert. Default ist eine `file://`-URL
-  auf das lokal aufgebaute Mirror unter `{{ install_dir }}/nodejs-dist/<ver>/` — so läuft
-  `nvm install` ohne Netzwerk-Fetch (weder Nexus noch nodejs.org).
+- `app_nvm_nodejs_mirror_url` — optionaler `NVM_NODEJS_ORG_MIRROR` für manuelles `nvm install`
+  auf der Maschine (die Rolle selbst ruft `nvm install` nicht auf). Default leer = nvm-Default
+  `nodejs.org` über den Proxy. Für Nexus z.B. `"{{ nexus_url }}/nodejs-dist"` (Raw-Proxy-Repo
+  auf `https://nodejs.org/dist/`).
 - `app_nvm_set_default` — Default-Alias über `nvm alias default` setzen.
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.
@@ -570,9 +571,10 @@ Maven (rolle `app_maven`):
 
 nvm + Node.js (rolle `app_nvm`):
 
-- Lädt nvm-Tarball aus dem Nexus (Default `raw/nvm/nvm-0.40.4.tar.gz`), entpackt nach `~vm_owner/.nvm`.
-- Schreibt `/etc/profile.d/app-nvm.sh` (setzt `NVM_DIR`, `NVM_NODEJS_ORG_MIRROR`, sourct `nvm.sh`).
-- Installiert `app_nvm_node_versions` (Default `[v24.15.0, v22.22.3]`) per `nvm install` über das lokal aufgebaute `file://`-Mirror.
+- Entpackt den per `tools/download-tools.sh` gebündelten nvm-Tarball nach `~vm_owner/.nvm`.
+- Schreibt `/etc/profile.d/app-nvm.sh` (setzt `NVM_DIR`, optional `NVM_NODEJS_ORG_MIRROR`, sourct `nvm.sh`).
+- Entpackt die gebündelten Node-Binaries für `app_nvm_node_versions` (Default `[v24.15.0, v22.22.3]`)
+  direkt nach `~/.nvm/versions/node/<version>/` — ohne `nvm install` und ohne Mirror.
 - Setzt die Version per `nvm alias default` als Default für `vm_owner[0]`.
 
 Podman rootless:
