@@ -539,10 +539,10 @@ ansible-playbook playbooks/devmachine.yml \
   -e '{"vm_owner": ["huhu"]}'
 ```
 
-Für Remote-Hosts den User-Namen in `host_vars/myserver.yml` setzen:
+Für Remote-Hosts den User-Namen in `inventory/host_vars/<hostname>/main.yml` setzen:
 
 ```yaml
-# inventory/host_vars/myserver.yml
+# inventory/host_vars/myserver/main.yml
 vm_owner:
   - huhu
 ```
@@ -550,4 +550,32 @@ vm_owner:
 ```bash
 ansible-playbook playbooks/devmachine.yml
 ```
+
+### Inventory-Struktur
+
+`ansible.cfg` zeigt auf `inventory/hosts.ini`. Ansible liest die Variablen-Ordner
+automatisch neben der Inventory-Datei ein:
+
+```
+inventory/
+├── hosts.ini
+├── group_vars/
+│   ├── all/main.yml            # alle Hosts (inkl. localhost)
+│   └── devmachines/
+│       ├── main.yml            # Gruppe [devmachines], z.B. Nexus-/Proxy-Endpoints
+│       └── vault.yml           # optional, ansible-vault-verschlüsselt
+└── host_vars/
+    └── <hostname>/
+        ├── main.yml            # z.B. vm_owner
+        └── vault.yml           # optional, ansible-vault-verschlüsselt
+```
+
+Rangfolge (niedrig → hoch): Rollen-`defaults/` < `group_vars/all` < `group_vars/<gruppe>`
+< `host_vars/<host>` < `-e`/`--extra-vars`.
+
+Secrets kommen verschlüsselt in eine `vault.yml` neben der `main.yml`
+(`ansible-vault create inventory/group_vars/devmachines/vault.yml`). Lege sie mit dem
+Präfix `vault_` ab und referenziere sie in `main.yml`, z.B.
+`app_podman_auth_json: "{{ vault_app_podman_auth_json }}"`. Beim Lauf
+`--ask-vault-pass` angeben.
 

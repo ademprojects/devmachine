@@ -1,7 +1,7 @@
 .PHONY: help lint yamllint ansible-lint syntax check
 
 PLAYBOOK ?= playbooks/devmachine.yml
-INVENTORY ?= inventory.ini
+INVENTORY ?= inventory/hosts.ini
 
 help:
 	@echo "Targets:"

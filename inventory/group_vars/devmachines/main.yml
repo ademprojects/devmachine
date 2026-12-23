@@ -1,0 +1,12 @@
+---
+# Gemeinsame Werte für alle Hosts der Gruppe [devmachines].
+# Überschreibt die Platzhalter aus roles/common_nexus/defaults/main.yml.
+#
+# devmachine_nexus_fqdn: nexus.example.com
+# proxy_fqdn: proxy.example.com
+# proxy_port: 3128
+#
+# Secrets gehören verschlüsselt in eine Nachbardatei vault.yml:
+#   ansible-vault create inventory/group_vars/devmachines/vault.yml
+# Dort mit Präfix vault_ ablegen und hier nur referenzieren:
+# app_podman_auth_json: "{{ vault_app_podman_auth_json }}"

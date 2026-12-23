@@ -1,7 +1,7 @@
 ---
 # Minor-version upgrade for Nexus-mirrored RHEL hosts.
 # Usage:
-#   ansible-playbook -i inventory.ini playbooks/rhelupgrade.yml \
+#   ansible-playbook playbooks/rhelupgrade.yml \
 #     -e common_rhelupgrade_from_version=9.6 \
 #     -e common_rhelupgrade_to_version=9.8
 #

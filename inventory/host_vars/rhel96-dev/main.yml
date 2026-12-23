@@ -1,0 +1,9 @@
+---
+# Host-spezifische Werte für rhel96-dev (Platzhalter-Host aus hosts.ini).
+# Verzeichnisname == Inventory-Hostname. Für weitere Hosts
+# inventory/host_vars/<hostname>/main.yml anlegen.
+#
+# vm_owner:
+#   - huhu
+#
+# Host-eigene Secrets: ansible-vault create inventory/host_vars/rhel96-dev/vault.yml
