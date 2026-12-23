@@ -18,10 +18,15 @@ app_nvm_node_versions: "{{ devmachine_versions.node.versions }}"
 app_nvm_node_default: "{{ devmachine_versions.node.default }}"
 app_nvm_set_default: true
 # Run `corepack enable` after each Node install — provides yarn + pnpm shims
-# in the Node version's bin/. Corepack downloads the actual package manager
-# from npm-registry (via Nexus npm-proxy) on first invocation.
+# in the Node version's bin/. On first invocation Corepack downloads the
+# actual package manager from COREPACK_NPM_REGISTRY — it does NOT read
+# ~/.npmrc, so the registry is exported separately in /etc/profile.d.
 app_nvm_corepack_enabled: true
 app_nvm_npm_registry_url: "{{ devmachine_npm_registry_url }}"
+# COREPACK_NPM_REGISTRY (yarn/pnpm downloads). Default: same Nexus npm group
+# as ~/.npmrc, trailing slash stripped (Corepack appends "/<package>").
+# Empty = Corepack default registry.npmjs.org (via proxy).
+app_nvm_corepack_npm_registry_url: "{{ app_nvm_npm_registry_url | regex_replace('/+$', '') }}"
 # Optional NVM_NODEJS_ORG_MIRROR for manual `nvm install` on the machine
 # (the role itself never calls it). Empty = nvm default (nodejs.org via
 # proxy). Example Nexus raw proxy of https://nodejs.org/dist/:

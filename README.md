@@ -330,6 +330,11 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   auf der Maschine (die Rolle selbst ruft `nvm install` nicht auf). Default leer = nvm-Default
   `nodejs.org` über den Proxy. Für Nexus z.B. `"{{ nexus_url }}/nodejs-dist"` (Raw-Proxy-Repo
   auf `https://nodejs.org/dist/`).
+- `app_nvm_corepack_npm_registry_url` — `COREPACK_NPM_REGISTRY` in `/etc/profile.d/app-nvm.sh`,
+  von dort lädt Corepack yarn/pnpm beim ersten Aufruf. Corepack liest `~/.npmrc` **nicht**, daher
+  eigene Variable. Default = `app_nvm_npm_registry_url` ohne abschließenden `/` (Nexus `npm-group`,
+  über Privoxy → interner Proxy); leer = `registry.npmjs.org`. Braucht Nexus für npm eine
+  Anmeldung, muss der User zusätzlich `COREPACK_NPM_TOKEN` setzen.
 - `app_nvm_set_default` — Default-Alias über `nvm alias default` setzen.
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.
