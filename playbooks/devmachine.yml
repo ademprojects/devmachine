@@ -30,3 +30,6 @@
     - role: app_maven
     - role: app_go
     - role: app_git
+    - role: app_privoxy
+    - role: app_openvox_agent
+    - role: common_cron

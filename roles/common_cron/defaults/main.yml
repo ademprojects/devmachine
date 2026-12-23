@@ -1,0 +1,32 @@
+---
+common_cron_package: cronie
+common_cron_service: crond
+
+# Cron jobs managed via ansible.builtin.cron. Each entry:
+#   name         (required) unique identifier — Ansible tracks the job by it
+#   job          (required unless state: absent) command line
+#   user         default root; use "{{ vm_owner_name }}" for the dev user
+#   minute/hour/day/month/weekday   default "*"
+#   special_time reboot|hourly|daily|weekly|monthly|yearly|annually
+#                (replaces the five time fields)
+#   cron_file    optional file under /etc/cron.d/ instead of the user crontab
+#                (user then becomes the run-as column)
+#   disabled     true comments the job out but keeps it managed
+#   state        present (default) | absent
+#
+# Example (group_vars/host_vars):
+#   common_cron_jobs:
+#     - name: podman image prune
+#       user: "{{ vm_owner_name }}"
+#       special_time: weekly
+#       job: podman image prune -af >/dev/null 2>&1
+#     - name: dnf makecache
+#       hour: "6"
+#       minute: "15"
+#       job: dnf -q makecache
+common_cron_jobs: []
+
+# Environment variables at the top of a user crontab (e.g. MAILTO, PATH).
+#   common_cron_env:
+#     - { name: MAILTO, value: "", user: root }
+common_cron_env: []

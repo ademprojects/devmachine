@@ -1,0 +1,36 @@
+---
+# OpenVox agent (community Puppet fork). The RPM is fetched on the controller
+# by tools/download-tools.sh (OPENVOX_AGENT_VERSION) and lands in
+# roles/app_openvox_agent/files/. Keep both versions in sync.
+app_openvox_agent_version: "8.34.0-1"
+app_openvox_agent_rpm: "openvox-agent-{{ app_openvox_agent_version }}.el9.x86_64.rpm"
+app_openvox_agent_sha256: ""
+app_openvox_agent_package_dir: "{{ vm_owner_home }}/apps/packages"
+
+# Additional RPMs installed alongside the agent, also from
+# roles/app_openvox_agent/files/. `sha256` is optional (empty = no pinning).
+app_openvox_agent_extra_rpms:
+  - file: jig_2.5.1_linux_amd64.rpm
+    sha256: ""
+
+app_openvox_agent_conf_path: /etc/puppetlabs/puppet/puppet.conf
+app_openvox_agent_service: puppet
+
+# Puppet server the agent reports to. Empty = agent is installed but the
+# service stays stopped/disabled, so a fresh host never tries to contact
+# (or request a cert from) an unknown server. Set via group_vars/host_vars.
+app_openvox_agent_server: ""
+app_openvox_agent_ca_server: ""
+app_openvox_agent_environment: production
+app_openvox_agent_runinterval: 30m
+# certname defaults to the agent's FQDN when left empty.
+app_openvox_agent_certname: ""
+
+# Additional [agent] settings written to puppet.conf, e.g.
+#   app_openvox_agent_extra_settings:
+#     waitforcert: "60"
+#     usecacheonfailure: "true"
+app_openvox_agent_extra_settings: {}
+
+# Service state. Defaults follow app_openvox_agent_server (see above).
+app_openvox_agent_service_enabled: "{{ app_openvox_agent_server | length > 0 }}"

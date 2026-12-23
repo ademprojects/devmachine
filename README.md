@@ -16,6 +16,9 @@ Ansible-Setup für eine RHEL-9.6-Entwicklermaschine mit:
 - Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `~/work/git`)
 - Java-Entwicklungspaketen über ein Nexus-Repository
 - Nexus-Konfiguration für `npm` und `pyenv`/`pip`
+- Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → Upstream-Proxy)
+- OpenVox-Agent (Puppet-kompatibel) + `jig`, RPMs aus `roles/app_openvox_agent/files/`
+- Cronjobs per Inventory-Liste (`common_cron`)
 
 ## Voraussetzungen
 
@@ -100,7 +103,8 @@ Plugin-Liste in Defaults pflegen).
 bash tools/download-tools.sh
 ```
 
-Lädt aktuell den Postman-Tarball nach `roles/app_postman/files/`. Pattern: das Skript holt
+Lädt Postman, Nextcloud, KeePassXC, pyenv/CPython, nvm/Node, Go, Maven, das VS Code-RPM und das
+OpenVox-Agent-RPM in die jeweiligen `roles/<rolle>/files/`. Pattern: das Skript holt
 die Quelle, du committest die Datei (oder lässt sie .gitignored), die Rolle installiert
 beim nächsten Playbook-Lauf.
 
@@ -292,6 +296,56 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
 - `app_nvm_proxy_url` — HTTP/HTTPS-Proxy für ad-hoc-Fetches (wird mit file://-Mirror nicht benötigt).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.
+
+`app_privoxy`-Rolle:
+
+- Installiert `privoxy` aus EPEL (wie `app_cli`; DNF muss EPEL bzw. einen Mirror auflösen).
+- Schreibt `/etc/privoxy/config` komplett aus einem Template und prüft es vor dem Ersetzen mit
+  `privoxy --config-test`. Die Action-/Filter-Dateien des RPMs bleiben unverändert.
+- `app_privoxy_listen_address` (Default `127.0.0.1:8118`). Andere Adressen brauchen zusätzlich
+  einen Port in `common_dev_firewall_tcp_ports`.
+- `app_privoxy_forward_proxy` (Default `{{ proxy_fqdn }}:{{ proxy_port }}`) — Upstream für alle
+  Requests; leer = direkt.
+- `app_privoxy_direct_domains` (Default `[]`) — Domains am Upstream vorbei, z.B. `.firma.intern`.
+  Loopback geht immer direkt.
+- `app_privoxy_filtering_enabled` (Default `false`) — Werbe-/Tracker-Filter von Privoxy.
+- `app_privoxy_extra_config` — rohe Zusatzzeilen am Ende der Config.
+
+`app_openvox_agent`-Rolle:
+
+- Installiert `openvox-agent-<version>.el9.x86_64.rpm` aus `roles/app_openvox_agent/files/`
+  (per `tools/download-tools.sh` von `yum.voxpupuli.org`; Version dort über
+  `OPENVOX_AGENT_VERSION`).
+- `app_openvox_agent_version` (Default `8.34.0-1`) — muss zur heruntergeladenen Datei passen.
+- `app_openvox_agent_sha256` — optionales Checksum-Pinning.
+- `app_openvox_agent_extra_rpms` — weitere RPMs aus `roles/app_openvox_agent/files/`, die mit dem
+  Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_2.5.1_linux_amd64.rpm`.
+  Diese Datei holt `download-tools.sh` nicht, sie muss manuell nach `files/` kopiert werden.
+- `app_openvox_agent_server` (Default `""`) — Puppet-Server. **Leer = Dienst `puppet` bleibt
+  gestoppt und deaktiviert**, damit ein frischer Host keinen Cert-Request an einen unbekannten
+  Server schickt.
+- `app_openvox_agent_ca_server`, `app_openvox_agent_environment` (Default `production`),
+  `app_openvox_agent_runinterval` (Default `30m`), `app_openvox_agent_certname` (leer = FQDN).
+- `app_openvox_agent_extra_settings` — weitere `[agent]`-Optionen als Dict.
+  Leere Werte entfernen die Option aus `puppet.conf`.
+
+`common_cron`-Rolle:
+
+- Installiert `cronie`, aktiviert `crond` und verwaltet Jobs über `ansible.builtin.cron`.
+- `common_cron_jobs` (Default `[]`) — Liste von Jobs mit `name` (Pflicht, eindeutig pro
+  User/`cron_file`), `job`, `user` (Default `root`), `minute`/`hour`/`day`/`month`/`weekday`
+  oder `special_time`, optional `cron_file` (`/etc/cron.d/`), `disabled`, `state`.
+- `common_cron_env` — Variablen am Kopf einer Crontab (`MAILTO`, `PATH`, …).
+- Ungültige Einträge (fehlender `name`/`job`, doppelte Namen, falsches `special_time`) brechen
+  den Lauf vor jeder Änderung ab.
+
+```yaml
+common_cron_jobs:
+  - name: podman image prune
+    user: "{{ vm_owner_name }}"
+    special_time: weekly
+    job: podman image prune -af >/dev/null 2>&1
+```
 
 `common_nexus`-Rolle (Foundation — alle anderen Rollen referenzieren die Variablen):
 

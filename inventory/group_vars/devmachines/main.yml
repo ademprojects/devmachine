@@ -6,6 +6,20 @@
 # proxy_fqdn: proxy.example.com
 # proxy_port: 3128
 #
+# OpenVox agent: ohne Server bleibt der Dienst gestoppt.
+# app_openvox_agent_server: puppet.firma.intern
+#
+# Privoxy: Domains, die am Upstream-Proxy vorbei direkt gehen.
+# app_privoxy_direct_domains:
+#   - .firma.intern
+#
+# Cronjobs (Format siehe roles/common_cron/defaults/main.yml):
+# common_cron_jobs:
+#   - name: podman image prune
+#     user: "{{ vm_owner_name }}"
+#     special_time: weekly
+#     job: podman image prune -af >/dev/null 2>&1
+#
 # Secrets gehören verschlüsselt in eine Nachbardatei vault.yml:
 #   ansible-vault create inventory/group_vars/devmachines/vault.yml
 # Dort mit Präfix vault_ ablegen und hier nur referenzieren:
