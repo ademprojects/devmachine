@@ -130,5 +130,8 @@
     GOPATH: "{{ app_go_gopath }}"
     GOPROXY: "{{ app_go_proxy_url }}"
     GOSUMDB: "{{ app_go_sumdb }}"
+    HTTP_PROXY: "{{ app_go_http_proxy_url }}"
+    HTTPS_PROXY: "{{ app_go_http_proxy_url }}"
+    NO_PROXY: "{{ common_nexus_no_proxy }}"
     PATH: "{{ app_go_install_base }}/current/bin:{{ app_go_gopath }}/bin:/usr/local/bin:/usr/bin:/bin"
   when: app_go_gopls_module | length > 0
