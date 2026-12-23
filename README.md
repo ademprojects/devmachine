@@ -348,7 +348,9 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   `forward /`, Upstream für alle Requests ohne eigene Regel; leer = direkt.
 - `app_privoxy_forward_rules` (Default `[]`) — Liste von `{pattern, proxy}` für einzelne Domains,
   z.B. `.jetbrains.com` über den externen Proxy; `proxy: "."` = direkt. Privoxy nimmt die
-  **letzte** passende `forward`-Zeile, deshalb stehen die Regeln nach `forward /`.
+  **letzte** passende `forward`-Zeile; die Regeln stehen ganz am Ende und schlagen damit auch
+  `app_privoxy_direct_domains` (z.B. `nexus.firma.intern` über den internen Proxy, während
+  `.firma.intern` sonst direkt geht).
 - `app_privoxy_direct_domains` (Default `[]`) — Domains am Upstream vorbei, z.B. `.firma.intern`.
   Loopback geht immer direkt.
 - `app_privoxy_filtering_enabled` (Default `false`) — Werbe-/Tracker-Filter von Privoxy.
@@ -426,6 +428,15 @@ common_cron_jobs:
 
   dnf und podman gehen bewusst direkt zum internen Proxy: dnf installiert Privoxy erst, und
   in einem Container zeigt `127.0.0.1` auf den Container selbst.
+
+  **Nexus nur über den internen Proxy erreichbar** (Beispiel in `group_vars/devmachines`):
+  Nexus darf dann nicht in `common_nexus_no_proxy` stehen — auch nicht über eine Domain wie
+  `.firma.intern`, denn eine einzelne Subdomain lässt sich in `NO_PROXY` nicht ausnehmen. Andere
+  interne Hosts gehen stattdessen über `app_privoxy_direct_domains` direkt, und eine Regel
+  `{pattern: "{{ devmachine_nexus_fqdn }}", proxy: intern}` in `app_privoxy_forward_rules`
+  schickt Nexus über den internen Proxy. Wege zu Nexus: dnf → intern (`dnf.conf`), podman → intern
+  (kein `NO_PROXY`-Eintrag), pip/npm/Maven/Go/pyenv → Privoxy → intern. Maven-`nonProxyHosts`
+  und podman-`NO_PROXY` werden aus `common_nexus_no_proxy` abgeleitet und ziehen automatisch mit.
 - `nexus_url`, `proxy_url` — abgeleitet; `proxy_url` = `proxy_local_url`.
 - `devmachine_dnf_repo_*` — Konfiguration des Nexus-DNF-Repos (Name, URL, GPG).
 - `devmachine_npm_registry_url`, `devmachine_pip_index_url`, `devmachine_pyenv_mirror_url` — Mirror-URLs.

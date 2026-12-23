@@ -14,6 +14,9 @@ app_go_gopath: "{{ vm_owner_home }}/go"
 # GOPROXY → Nexus go module proxy. Override with comma-separated list if you
 # want a fallback (e.g. "{{ nexus_url }}/golang/,direct").
 app_go_proxy_url: "{{ nexus_url }}/golang/"
+# HTTP(S) proxy for the `go install` run during provisioning (reaches Nexus
+# through the local Privoxy, like interactive shells via /etc/profile.d).
+app_go_http_proxy_url: "{{ proxy_url }}"
 # GOSUMDB: "off" when using a private proxy that doesn't mirror sum.golang.org.
 # Set to "sum.golang.org" if you want public-checksum verification (needs net).
 app_go_sumdb: "off"

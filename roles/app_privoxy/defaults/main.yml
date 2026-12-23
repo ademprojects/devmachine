@@ -19,8 +19,9 @@ app_privoxy_forward_proxy: "{{ proxy_intern_host }}:{{ proxy_intern_port }}"
 #   app_privoxy_forward_rules:
 #     - pattern: .jetbrains.com
 #       proxy: "{{ proxy_extern_host }}:{{ proxy_extern_port }}"
-# `proxy: "."` = direct. Privoxy uses the LAST matching forward line, so
-# these come after `forward /` and before app_privoxy_direct_domains.
+# `proxy: "."` = direct. Privoxy uses the LAST matching forward line; the
+# rules are written last, so they also override app_privoxy_direct_domains
+# (e.g. nexus.firma.intern via the intern proxy while .firma.intern is direct).
 app_privoxy_forward_rules: []
 
 # Domains reached without the upstream proxy. Privoxy pattern syntax:
