@@ -287,8 +287,16 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   (download-tools.sh holt das); die Rolle assertet das vor dem Build und legt die Tarballs
   in `${PYENV_ROOT}/cache/` ab, damit `pyenv install` keine Netzwerk-Fetches macht.
 - `app_pyenv_python_default` — welche der Versionen `pyenv global` setzt (Default `python.default`).
-- `app_pyenv_python_build_mirror_url` — Fallback-Mirror für `pyenv install` falls Cache miss
-  (default zeigt auf Nexus, wird aber nicht erreicht solange der Cache vorgeladen ist).
+- `app_pyenv_python_build_mirror_url` — `PYTHON_BUILD_MIRROR_URL` für `pyenv install`, wenn eine
+  Version nicht im vorgeladenen Cache liegt (z.B. manuelles `pyenv install 3.13.3` auf der
+  Maschine). Default `devmachine_pyenv_mirror_url` = `{{ nexus_url }}/pyenv-mirror/`, erwartet als
+  **Nexus-Raw-Proxy auf `https://www.python.org/ftp/python/`**. Weg: Privoxy → interner Proxy.
+- `app_pyenv_python_build_mirror_skip_checksum` (Default `true`) — setzt
+  `PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`. Ohne das sucht python-build unter
+  `<mirror>/<sha256>` (Layout von pyenvs eigenem Mirror), was ein Raw-Proxy auf python.org nicht
+  liefert; mit dem Schalter wird `www.python.org/ftp/python` durch den Mirror ersetzt, also
+  `<mirror>/3.14.5/Python-3.14.5.tar.xz`. Die SHA256-Prüfung des Downloads bleibt aktiv. Scheitert
+  der Mirror, fällt python-build auf python.org zurück (über den Proxy).
 - `app_pyenv_pip_index_url` — pip-Index für `~vm_owner/.pip/pip.conf` (Default = `devmachine_pip_index_url`).
 - `app_pyenv_build_dependencies` — Pakete für `pyenv install` (gcc, make, *-devel).
 - `app_pyenv_proxy_url` — HTTP/HTTPS-Proxy für den `pyenv install`-Lauf (Default = `proxy_url`).
@@ -330,6 +338,11 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   auf der Maschine (die Rolle selbst ruft `nvm install` nicht auf). Default leer = nvm-Default
   `nodejs.org` über den Proxy. Für Nexus z.B. `"{{ nexus_url }}/nodejs-dist"` (Raw-Proxy-Repo
   auf `https://nodejs.org/dist/`).
+- `app_nvm_corepack_npm_registry_url` — `COREPACK_NPM_REGISTRY` in `/etc/profile.d/app-nvm.sh`,
+  von dort lädt Corepack yarn/pnpm beim ersten Aufruf. Corepack liest `~/.npmrc` **nicht**, daher
+  eigene Variable. Default = `app_nvm_npm_registry_url` ohne abschließenden `/` (Nexus `npm-group`,
+  über Privoxy → interner Proxy); leer = `registry.npmjs.org`. Braucht Nexus für npm eine
+  Anmeldung, muss der User zusätzlich `COREPACK_NPM_TOKEN` setzen.
 - `app_nvm_set_default` — Default-Alias über `nvm alias default` setzen.
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.

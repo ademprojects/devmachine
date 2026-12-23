@@ -8,7 +8,15 @@ app_pyenv_install_subdir: .pyenv
 # elsewhere, the role symlinks {{ vm_owner_home }}/.pyenv → app_pyenv_install_dir so
 # tooling that assumes ~/.pyenv (incl. profile.d's $HOME/.pyenv check) keeps working.
 app_pyenv_install_dir: "{{ vm_owner_home }}/{{ app_pyenv_install_subdir }}"
-app_pyenv_python_build_mirror_url: "{{ nexus_url }}/pyenv-mirror/"
+# PYTHON_BUILD_MIRROR_URL for `pyenv install`. Expected: a Nexus raw proxy
+# repo whose remote is https://www.python.org/ftp/python/ (same layout,
+# e.g. <mirror>/3.14.5/Python-3.14.5.tar.xz).
+app_pyenv_python_build_mirror_url: "{{ devmachine_pyenv_mirror_url }}"
+# python-build's default mirror layout is <mirror>/<sha256> (pyenv's own
+# mirror). With PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1 it instead rewrites
+# www.python.org/ftp/python → <mirror>, which matches the raw proxy above.
+# The SHA256 of the download is still verified. false = checksum layout.
+app_pyenv_python_build_mirror_skip_checksum: true
 app_pyenv_profile_path: /etc/profile.d/app-pyenv.sh
 # Versions come from inventory/group_vars/all/versions.json (python.*), the
 # same file tools/download-tools.sh reads — maintain them only there.

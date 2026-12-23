@@ -78,9 +78,14 @@
       if [ -s "$HOME/{{ app_nvm_install_subdir }}/nvm.sh" ]; then
         export NVM_DIR="$HOME/{{ app_nvm_install_subdir }}"
         {{ app_nvm_mirror_line }}
+        {{ app_nvm_corepack_line }}
         \. "$NVM_DIR/nvm.sh"
       fi
   vars:
+    app_nvm_corepack_line: >-
+      {{ ('export COREPACK_NPM_REGISTRY="' ~ app_nvm_corepack_npm_registry_url ~ '"')
+         if app_nvm_corepack_npm_registry_url | length > 0
+         else '# COREPACK_NPM_REGISTRY: Corepack default (registry.npmjs.org)' }}
     app_nvm_mirror_line: >-
       {{ ('export NVM_NODEJS_ORG_MIRROR="' ~ app_nvm_nodejs_mirror_url ~ '"')
          if app_nvm_nodejs_mirror_url | length > 0
@@ -154,9 +159,9 @@
 # Enable Corepack — bundled with every Node >= 16.10 — so `yarn` and `pnpm`
 # are available without an explicit `npm install -g`. Corepack creates shim
 # binaries (yarn, pnpm) in the Node version's bin dir; on first `yarn`/`pnpm`
-# call it downloads the requested package-manager version from npm-registry
-# (via Nexus npm-proxy). Loop over every installed Node version because the
-# shims are per-version.
+# call it downloads the requested package-manager version from
+# COREPACK_NPM_REGISTRY (Nexus npm group, set in /etc/profile.d). Loop over
+# every installed Node version because the shims are per-version.
 - name: Enable Corepack for each installed Node version
   ansible.builtin.shell:
     cmd: |
