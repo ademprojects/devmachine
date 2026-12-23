@@ -277,7 +277,8 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_maven_profile_path` — Pfad zum Profile-Snippet (setzt `M2_HOME`, `MAVEN_HOME`, `PATH`).
 - `app_maven_nexus_repository` — URL des Maven-Repositories in Nexus (`<mirror>` in `settings.xml`).
 - `app_maven_proxy_host` / `app_maven_proxy_port` — Proxy-Daten für die `<proxies>`-Sektion.
-- `app_maven_non_proxy_hosts` — Pipe-getrennte Liste der vom Proxy ausgenommenen Hosts.
+- `app_maven_non_proxy_hosts` — Pipe-getrennte Liste der vom Proxy ausgenommenen Hosts. Default:
+  abgeleitet aus `common_nexus_no_proxy` (`.firma.intern` → `*.firma.intern`).
 
 `app_nvm`-Rolle:
 
@@ -294,7 +295,6 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   `nvm install` ohne Netzwerk-Fetch (weder Nexus noch nodejs.org).
 - `app_nvm_set_default` — Default-Alias über `nvm alias default` setzen.
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
-- `app_nvm_proxy_url` — HTTP/HTTPS-Proxy für ad-hoc-Fetches (wird mit file://-Mirror nicht benötigt).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.
 
 `app_privoxy`-Rolle:

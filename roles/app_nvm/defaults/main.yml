@@ -22,5 +22,4 @@ app_nvm_set_default: true
 # in the Node version's bin/. Corepack downloads the actual package manager
 # from npm-registry (via Nexus npm-proxy) on first invocation.
 app_nvm_corepack_enabled: true
-app_nvm_proxy_url: "{{ proxy_url }}"
 app_nvm_npm_registry_url: "{{ devmachine_npm_registry_url }}"
