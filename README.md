@@ -195,10 +195,10 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 `app_git`-Rolle:
 
 - `app_git_target_root` — Pflichtwurzel für alle Repo-Targets (Default `{{ vm_owner_home }}`).
-- SSH-Key: wird von `app_keyring` aus `user_data[*].ssh_privkey` / `.ssh_pubkey` /
-  `.ssh_keyfilename` deployed (via `common_vm_owner_facts` als `vm_owner_ssh_*`
-  exponiert). Privater Key wird passphrase-encrypted erwartet; ist `ssh_privkey`
-  leer, wird auch das Clone-Autostart hier übersprungen.
+- SSH-Keys: werden von `app_keyring` aus `user_data[*].ssh_keys` (oder den alten Einzelfeldern
+  `ssh_keyfilename`/`ssh_pubkey`/`ssh_privkey`) deployed, via `common_vm_owner_facts` als
+  `vm_owner_ssh_keys` exponiert. Private Keys werden passphrase-encrypted erwartet; hat kein Key
+  einen `privkey`, wird auch das Clone-Autostart übersprungen.
 - `app_git_user_name` / `app_git_user_email` — Git-Identity für `vm_owner[0]` (`git config --global`).
   Wenn leer, werden die Tasks übersprungen.
 - `app_git_global_config` — Dict von zusätzlichen `git config --global`-Einträgen. Defaults:
@@ -528,13 +528,27 @@ Concern 3 — `noexec` von `/tmp` entfernen (Default **on**):
     - username: huhu
       fullname: Hu Hu
       email: huhu@firma.intern
-      ssh_keyfilename: id_ed25519
-      ssh_pubkey: "ssh-ed25519 AAAA… huhu@firma.intern"
-      ssh_privkey: |          # passphrase-verschlüsselt, Passphrase kennt nur der User
-        -----BEGIN OPENSSH PRIVATE KEY-----
-        …
+      ssh_keys:               # beliebig viele; der erste ist der Standard-Key
+        - filename: id_ed25519
+          pubkey: "ssh-ed25519 AAAA… huhu@firma.intern"
+          privkey: |          # passphrase-verschlüsselt, Passphrase kennt nur der User
+            -----BEGIN OPENSSH PRIVATE KEY-----
+            …
+        - filename: id_ed25519_github
+          pubkey: "ssh-ed25519 AAAA… huhu@github"
+          privkey: |
+            -----BEGIN OPENSSH PRIVATE KEY-----
+            …
       password_hash: "$6$…"   # optional, siehe „Login-Passwort“
   ```
+
+  - `ssh_keys[*].filename` (Pflicht): Dateiname unter `~/.ssh/`, nur Buchstaben, Ziffern und
+    `._-`, nicht auf `.pub` endend, eindeutig. `pubkey`/`privkey` sind optional (nur `pubkey` =
+    nur die `.pub`-Datei). Verstöße brechen den Lauf in `common_vm_owner_facts` ab.
+  - Alte Form mit genau einem Key bleibt gültig: `ssh_keyfilename`, `ssh_pubkey`, `ssh_privkey`
+    direkt im User-Eintrag. Ist `ssh_keys` gesetzt, gilt nur `ssh_keys`.
+  - Welcher Key für welchen Host: `vm_owner_ssh_proxy_hosts[*].identity_file` (Default: erster
+    Key). Für Hosts ohne Eintrag bietet der Agent alle geladenen Keys an.
 
 Login-Passwort (`common_vm_owner_password`):
 
@@ -569,16 +583,17 @@ Login des Users über gnome-keyring.
    ```
    Einen bestehenden Key ohne Passphrase vorher verschlüsseln: `ssh-keygen -p -f ./id_ed25519`.
    **Nie einen Key ohne Passphrase ins Repo legen** — er wäre für jeden mit Lesezugriff nutzbar.
-2. `id_ed25519.pub` → `ssh_pubkey`, Inhalt von `id_ed25519` → `ssh_privkey` (Block-Scalar `|`,
-   alle Zeilen eingerückt, siehe Beispiel oben), `ssh_keyfilename: id_ed25519`. Per PR einreichen.
+2. Je Key einen Eintrag in `ssh_keys`: `filename: id_ed25519`, `id_ed25519.pub` → `pubkey`,
+   Inhalt von `id_ed25519` → `privkey` (Block-Scalar `|`, alle Zeilen eingerückt, siehe Beispiel
+   oben). Weitere Keys (z.B. für GitHub) genauso. Per PR einreichen.
 3. Den Public Key in GitLab/GitHub hinterlegen (*Preferences → SSH Keys*).
-4. Nach dem Lauf liegt der Key unter `~/.ssh/<ssh_keyfilename>` (Modus `0600`, weiterhin
+4. Nach dem Lauf liegt jeder Key unter `~/.ssh/<filename>` (Modus `0600`, weiterhin
    verschlüsselt). `pam_gnome_keyring` (xrdp, sshd) entsperrt beim Login den Login-Keyring mit dem
    Login-Passwort; `SSH_AUTH_SOCK` zeigt auf den ssh-agent von gnome-keyring.
 5. Beim ersten `git clone`/`ssh -T git@gitlab.firma.intern` fragt gnome-keyring einmal nach der
-   Key-Passphrase. Haken bei **„Automatisch entsperren, wenn ich angemeldet bin“** setzen — die
-   Passphrase landet verschlüsselt im Login-Keyring, ab dann ist der Key nach jedem Login ohne
-   Rückfrage nutzbar.
+   Key-Passphrase (bei mehreren Keys einmal je Key). Haken bei **„Automatisch entsperren, wenn
+   ich angemeldet bin“** setzen — die Passphrase landet verschlüsselt im Login-Keyring, ab dann
+   ist der Key nach jedem Login ohne Rückfrage nutzbar.
 
 Hinweise:
 
@@ -614,11 +629,12 @@ Git-Workspace:
 - Repos werden über `app_git_repos` als Liste von `{repo, target}`-Dicts konfiguriert. `target`
   ist immer ein absoluter Pfad **unter `app_git_target_root`** (Default: Home von `vm_owner[0]`).
 - Geklont wird beim ersten User-Login durch das Autostart-Script (nicht im Ansible-Run): es lädt
-  den Key via `ssh-add` in den gnome-keyring-Agent, klont alle Repos und löscht sich selbst, sobald
-  jedes `target/.git` existiert. Fehlt `ssh_privkey` in `user_data`, gibt die Rolle einen Hinweis
-  aus und das Autostart wird nicht deployed.
-- Klon-Befehl im Script: `GIT_SSH_COMMAND` mit `-i ~/.ssh/<keyfile>`, `IdentitiesOnly=yes`,
-  `StrictHostKeyChecking=accept-new`. Bereits geklonte Repos werden geskippt.
+  alle Keys mit `privkey` via `ssh-add` in den gnome-keyring-Agent, klont alle Repos und löscht
+  sich selbst, sobald jedes `target/.git` existiert. Hat kein Key in `user_data` einen `privkey`,
+  gibt die Rolle einen Hinweis aus und das Autostart wird nicht deployed.
+- Klon-Befehl im Script: `GIT_SSH_COMMAND` mit `StrictHostKeyChecking=accept-new`, ohne festes
+  `-i` — der Agent bietet alle geladenen Keys an, `IdentityFile`-Einträge aus `~/.ssh/config`
+  (`vm_owner_ssh_proxy_hosts`) gelten weiter. Bereits geklonte Repos werden geskippt.
 
 pyenv + Python (rolle `app_pyenv`):
 

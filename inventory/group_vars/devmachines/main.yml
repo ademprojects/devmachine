@@ -31,21 +31,26 @@ app_nvm_nodejs_mirror_url: "{{ nexus_url }}/nodejs-dist"
 # --- Benutzer -----------------------------------------------------------------
 # Alle Personen, die eine devmachine bekommen können. Welcher davon Besitzer
 # eines Hosts ist, legt host_vars/<host>/main.yml über vm_owner fest.
-#   ssh_privkey:   passphrase-verschlüsselter Private Key (Inhalt), "" = keiner
-#   ssh_pubkey:    zugehöriger Public Key, "" = keiner
+#   ssh_keys:      Liste von {filename, pubkey, privkey}; der erste ist der
+#                  Standard-Key. privkey passphrase-verschlüsselt, "" = keiner.
+#                  (Alte Form mit ssh_keyfilename/ssh_pubkey/ssh_privkey geht auch.)
 #   password_hash: optional, vom User selbst erzeugt: `openssl passwd -6`
 #                  (nie Klartext; am besten per ansible-vault encrypt_string)
 user_data:
   - username: huhu
     fullname: Hu Hu
     email: huhu@firma.intern
-    ssh_keyfilename: id_ed25519
-    ssh_pubkey: ""
-    ssh_privkey: ""
+    ssh_keys:
+      - filename: id_ed25519
+        pubkey: ""
+        privkey: ""
+      - filename: id_ed25519_github
+        pubkey: ""
+        privkey: ""
   - username: mmuster
     fullname: Max Mustermann
     email: max.mustermann@firma.intern
-    ssh_keyfilename: id_ed25519
+    ssh_keyfilename: id_ed25519   # alte Einzel-Key-Form
     ssh_pubkey: ""
     ssh_privkey: ""
     # password_hash: "{{ vault_mmuster_password_hash }}"
