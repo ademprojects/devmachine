@@ -515,6 +515,45 @@ der User selbst erzeugt — das Klartext-Passwort sieht weder der Admin noch das
   über einen neuen Hash im Repo.
 - Ohne `password_hash` bleibt das Passwort unverändert (Hinweis im Lauf).
 
+SSH-Key für GitLab/GitHub (`app_keyring` + gnome-keyring):
+
+Der Private Key liegt **passphrase-verschlüsselt** im Repo; die Passphrase kennt nur der User.
+Ansible kann ihn nicht entschlüsseln (es kennt nur den Passwort-Hash) — das passiert erst beim
+Login des Users über gnome-keyring.
+
+1. Der User erzeugt den Key auf seinem eigenen Rechner. Als Passphrase am besten **dasselbe
+   Passwort wie für den `password_hash`** — dann entsperrt der Login später alles ohne Rückfrage:
+   ```bash
+   ssh-keygen -t ed25519 -C huhu@firma.intern -f ./id_ed25519
+   ```
+   Einen bestehenden Key ohne Passphrase vorher verschlüsseln: `ssh-keygen -p -f ./id_ed25519`.
+   **Nie einen Key ohne Passphrase ins Repo legen** — er wäre für jeden mit Lesezugriff nutzbar.
+2. `id_ed25519.pub` → `ssh_pubkey`, Inhalt von `id_ed25519` → `ssh_privkey` (Block-Scalar `|`,
+   alle Zeilen eingerückt, siehe Beispiel oben), `ssh_keyfilename: id_ed25519`. Per PR einreichen.
+3. Den Public Key in GitLab/GitHub hinterlegen (*Preferences → SSH Keys*).
+4. Nach dem Lauf liegt der Key unter `~/.ssh/<ssh_keyfilename>` (Modus `0600`, weiterhin
+   verschlüsselt). `pam_gnome_keyring` (xrdp, sshd) entsperrt beim Login den Login-Keyring mit dem
+   Login-Passwort; `SSH_AUTH_SOCK` zeigt auf den ssh-agent von gnome-keyring.
+5. Beim ersten `git clone`/`ssh -T git@gitlab.firma.intern` fragt gnome-keyring einmal nach der
+   Key-Passphrase. Haken bei **„Automatisch entsperren, wenn ich angemeldet bin“** setzen — die
+   Passphrase landet verschlüsselt im Login-Keyring, ab dann ist der Key nach jedem Login ohne
+   Rückfrage nutzbar.
+
+Hinweise:
+
+- Der automatische Unlock braucht einen Login **mit Passwort** (xrdp, `ssh` mit Passwort). Bei
+  SSH-Login per Key gibt es kein Passwort für PAM; dann bleibt der Keyring gesperrt und ssh fragt
+  nach der Passphrase.
+- Wird das Login-Passwort über einen neuen `password_hash` geändert, behält der Login-Keyring das
+  **alte** Passwort (der Hash wird direkt gesetzt, gnome-keyring bekommt davon nichts mit). Beim
+  nächsten Login fragt der Desktop dann nach dem alten Keyring-Passwort; dort eingeben und in
+  Seahorse (*Passwörter und Schlüssel → Anmeldung → Passwort ändern*) auf das neue setzen.
+  Alternativ `~/.local/share/keyrings/login.keyring` löschen — dabei gehen gespeicherte
+  Passphrasen und HTTPS-Tokens (`git-credential-libsecret`) verloren.
+- Root auf der Maschine sieht nur die verschlüsselte Datei; die Passphrase steht nirgends im
+  Klartext auf der Platte.
+- Noch nicht auf einer RHEL-9.6-Maschine unter xrdp/XFCE durchgetestet — beim ersten Host prüfen.
+
 Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.
 
