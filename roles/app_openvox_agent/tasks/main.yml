@@ -1,0 +1,101 @@
+---
+- name: Ensure OpenVox package directory exists
+  ansible.builtin.file:
+    path: "{{ app_openvox_agent_package_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Build list of OpenVox RPMs to install
+  ansible.builtin.set_fact:
+    app_openvox_agent_rpms: >-
+      {{ [{'file': app_openvox_agent_rpm, 'sha256': app_openvox_agent_sha256}]
+         + app_openvox_agent_extra_rpms }}
+
+- name: Check OpenVox RPMs are present in role files
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/{{ item.file }}"
+  register: app_openvox_agent_rpm_local_stat
+  loop: "{{ app_openvox_agent_rpms }}"
+  loop_control:
+    label: "{{ item.file }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Fail when an OpenVox RPM is missing from role files
+  ansible.builtin.fail:
+    msg: >-
+      RPM not found at {{ role_path }}/files/{{ item.item.file }}.
+      Run `tools/download-tools.sh` on the controller to fetch it (agent + jig),
+      or drop other extra RPMs there manually.
+  loop: "{{ app_openvox_agent_rpm_local_stat.results }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  when: not item.stat.exists
+  run_once: true
+
+- name: Copy OpenVox RPMs to remote host
+  ansible.builtin.copy:
+    src: "{{ item.file }}"
+    dest: "{{ app_openvox_agent_package_dir }}/{{ item.file }}"
+    mode: "0644"
+  loop: "{{ app_openvox_agent_rpms }}"
+  loop_control:
+    label: "{{ item.file }}"
+
+- name: Read OpenVox RPM checksums when provided
+  ansible.builtin.stat:
+    path: "{{ app_openvox_agent_package_dir }}/{{ item.file }}"
+    checksum_algorithm: sha256
+  register: app_openvox_agent_rpm_checksum_stat
+  loop: "{{ app_openvox_agent_rpms | selectattr('sha256', 'defined') | rejectattr('sha256', 'equalto', '') | list }}"
+  loop_control:
+    label: "{{ item.file }}"
+
+- name: Assert OpenVox RPM checksums match expected values
+  ansible.builtin.assert:
+    that:
+      - item.stat.checksum == item.item.sha256
+    fail_msg: "RPM checksum mismatch for {{ item.item.file }}"
+    quiet: true
+  loop: "{{ app_openvox_agent_rpm_checksum_stat.results }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+
+- name: Install OpenVox agent and extra RPMs
+  ansible.builtin.dnf:
+    name: "{{ app_openvox_agent_rpms | map(attribute='file') | map('regex_replace', '^', app_openvox_agent_package_dir ~ '/') | list }}"
+    state: present
+    disable_gpg_check: true
+
+# Only settings with a value are written; empty ones are removed so that
+# clearing a variable in inventory also clears it in puppet.conf.
+- name: Configure puppet.conf [agent] section
+  community.general.ini_file:
+    path: "{{ app_openvox_agent_conf_path }}"
+    section: agent
+    option: "{{ item.key }}"
+    value: "{{ item.value | string }}"
+    state: "{{ 'present' if (item.value | string | length > 0) else 'absent' }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: >-
+    {{
+      {
+        'server': app_openvox_agent_server,
+        'ca_server': app_openvox_agent_ca_server,
+        'environment': app_openvox_agent_environment,
+        'runinterval': app_openvox_agent_runinterval,
+        'certname': app_openvox_agent_certname,
+      } | combine(app_openvox_agent_extra_settings) | dict2items
+    }}
+  loop_control:
+    label: "{{ item.key }}"
+  notify: Restart OpenVox agent
+
+- name: Set OpenVox agent service state
+  ansible.builtin.systemd:
+    name: "{{ app_openvox_agent_service }}"
+    enabled: "{{ app_openvox_agent_service_enabled | bool }}"
+    state: "{{ 'started' if (app_openvox_agent_service_enabled | bool) else 'stopped' }}"

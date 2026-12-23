@@ -1,0 +1,74 @@
+---
+- name: Validate cron job definitions
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name | length > 0
+      - (item.state | default('present')) in ['present', 'absent']
+      - (item.state | default('present')) == 'absent' or (item.job | default('') | length > 0)
+      - item.special_time is not defined
+        or item.special_time in ['reboot', 'hourly', 'daily', 'weekly', 'monthly', 'yearly', 'annually']
+    fail_msg: >-
+      Invalid entry in common_cron_jobs: {{ item }}. Needs `name`, a `job`
+      (unless state: absent), and a valid `special_time` if set.
+    quiet: true
+  loop: "{{ common_cron_jobs }}"
+  loop_control:
+    label: "{{ item.name | default('<unnamed>') }}"
+
+- name: Assert cron job names are unique per user/cron_file
+  ansible.builtin.assert:
+    that:
+      - common_cron_job_keys | length == common_cron_job_keys | unique | length
+    fail_msg: >-
+      common_cron_jobs contains duplicate names for the same user/cron_file —
+      Ansible identifies jobs by name, so duplicates would overwrite each other.
+  vars:
+    common_cron_job_keys: >-
+      {{ common_cron_jobs
+         | map(attribute='name')
+         | zip(common_cron_jobs | map(attribute='user', default='root'),
+               common_cron_jobs | map(attribute='cron_file', default=''))
+         | map('join', '|')
+         | list }}
+
+- name: Install cronie
+  ansible.builtin.dnf:
+    name: "{{ common_cron_package }}"
+    state: present
+
+- name: Enable and start crond
+  ansible.builtin.systemd:
+    name: "{{ common_cron_service }}"
+    enabled: true
+    state: started
+
+- name: Manage crontab environment variables
+  ansible.builtin.cron:
+    name: "{{ item.name }}"
+    value: "{{ item.value | default(omit) }}"
+    user: "{{ item.user | default('root') }}"
+    cron_file: "{{ item.cron_file | default(omit) }}"
+    env: true
+    state: "{{ item.state | default('present') }}"
+  loop: "{{ common_cron_env }}"
+  loop_control:
+    label: "{{ item.user | default('root') }}: {{ item.name }}"
+
+- name: Manage cron jobs
+  ansible.builtin.cron:
+    name: "{{ item.name }}"
+    job: "{{ item.job | default(omit) }}"
+    user: "{{ item.user | default('root') }}"
+    cron_file: "{{ item.cron_file | default(omit) }}"
+    minute: "{{ item.minute | default(omit) }}"
+    hour: "{{ item.hour | default(omit) }}"
+    day: "{{ item.day | default(omit) }}"
+    month: "{{ item.month | default(omit) }}"
+    weekday: "{{ item.weekday | default(omit) }}"
+    special_time: "{{ item.special_time | default(omit) }}"
+    disabled: "{{ item.disabled | default(false) | bool }}"
+    state: "{{ item.state | default('present') }}"
+  loop: "{{ common_cron_jobs }}"
+  loop_control:
+    label: "{{ item.user | default('root') }}: {{ item.name }}"

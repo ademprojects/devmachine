@@ -1,0 +1,25 @@
+---
+- name: Install Privoxy
+  ansible.builtin.dnf:
+    name: "{{ app_privoxy_package }}"
+    state: present
+
+# Full config is templated (not lineinfile) so removed settings don't linger.
+# The RPM's action/filter files (default.action, user.action, …) stay as
+# shipped and are referenced from the template. --config-test parses the
+# rendered file before it replaces the live one.
+- name: Write Privoxy main config
+  ansible.builtin.template:
+    src: config.j2
+    dest: "{{ app_privoxy_config_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: privoxy --config-test %s
+  notify: Restart Privoxy
+
+- name: Enable and start Privoxy
+  ansible.builtin.systemd:
+    name: "{{ app_privoxy_service }}"
+    enabled: true
+    state: started

@@ -13,9 +13,13 @@ Ansible-Setup für eine RHEL-9.6-Entwicklermaschine mit:
 - nvm + aktuelle Node-LTS via Nexus für `vm_owner[0]`
 - OpenJDK 21 + 17 (`devel`-Pakete aus RHEL AppStream), 21 als System-Default
 - Apache Maven via Nexus (systemweit) + `~vm_owner/.m2/settings.xml` mit Proxy- und Mirror-Config
-- Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `/mnt/data`)
+- Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `~/work/git`)
 - Java-Entwicklungspaketen über ein Nexus-Repository
 - Nexus-Konfiguration für `npm` und `pyenv`/`pip`
+- Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → Upstream-Proxy)
+- OpenVox-Agent (Puppet-kompatibel) + `jig`, RPMs aus `roles/app_openvox_agent/files/`
+- Cronjobs per Inventory-Liste (`common_cron`)
+- RPM-Build-Toolchain (`rpmbuild`, `rpmdevtools`, `rpmlint`, …) + `~/rpmbuild`-Baum (`app_rpmbuild`)
 
 ## Voraussetzungen
 
@@ -79,8 +83,8 @@ cp ./downloads/intellij-plugins/*.zip                 ./roles/app_intellij/files
 
 Die Rollen `app_vscode` und `app_intellij` kopieren die Dateien dann auf den Zielhost und
 installieren VS Code (systemweit, plus VSIX-Extensions für `vm_owner[0]`) bzw. IntelliJ
-(systemweit unter `{{ common_storage_mount_point }}/apps/jetbrains/idea-*` — also per Default
-`/mnt/data/apps/jetbrains/idea-*` — mit Symlink `/usr/local/bin/idea`).
+(unter `{{ vm_owner_home }}/apps/jetbrains/idea-*`, also `~/apps/jetbrains/idea-*`, mit Symlink
+`/usr/local/bin/idea`).
 
 ## VS Code- und IntelliJ-Plugins per Skript holen
 
@@ -100,7 +104,8 @@ Plugin-Liste in Defaults pflegen).
 bash tools/download-tools.sh
 ```
 
-Lädt aktuell den Postman-Tarball nach `roles/app_postman/files/`. Pattern: das Skript holt
+Lädt Postman, Nextcloud, KeePassXC, pyenv/CPython, nvm/Node, Go, Maven, das VS Code-RPM sowie die
+RPMs für OpenVox-Agent und jig in die jeweiligen `roles/<rolle>/files/`. Pattern: das Skript holt
 die Quelle, du committest die Datei (oder lässt sie .gitignored), die Rolle installiert
 beim nächsten Playbook-Lauf.
 
@@ -111,9 +116,12 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 `app_workspace`-Rolle:
 
-- `app_workspace_root` (Default `{{ common_storage_mount_point }}/work`, also `/mnt/data/work`) — Verzeichnis
-  unter dem Daten-Mount für alle Projekte des Users.
-- `app_workspace_link_name` (Default `work`) — Name des Symlinks im Home-Verzeichnis.
+- `app_workspace_root` (Default `{{ vm_owner_home }}/work`, also `~/work`) — Verzeichnis für alle
+  Projekte des Users.
+- `app_workspace_link_name` (Default `work`) — Name des Symlinks im Home-Verzeichnis. Der Symlink
+  wird nur angelegt, wenn `app_workspace_root` woanders als `~/<link_name>` liegt.
+- Legt außerdem `~/apps` (Besitzer `vm_owner[0]`) an, unter dem alle App-Installs und
+  Paket-Staging-Verzeichnisse liegen.
 
 `common_sudo`-Rolle:
 
@@ -124,7 +132,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 - `app_vscode_rpm` — Dateiname des VS Code RPMs in `files/`.
 - `app_vscode_sha256` — optionale SHA256-Prüfung des RPMs.
-- `app_vscode_package_dir` — Staging-Verzeichnis für das RPM auf dem Host (Default `{{ common_storage_mount_point }}/apps/packages`, also `/mnt/data/apps/packages`).
+- `app_vscode_package_dir` — Staging-Verzeichnis für das RPM auf dem Host (Default `{{ vm_owner_home }}/apps/packages`, also `~/apps/packages`).
 - `app_vscode_plugins_subdir` — Unterverzeichnis unter `files/` für VSIX-Plugins (Default `plugins`).
   Alle `*.vsix` darin werden automatisch erkannt, auf den Host kopiert und für `vm_owner[0]`
   installiert. Drop-File → nächster Lauf zieht es hoch.
@@ -133,7 +141,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 - `app_intellij_archive` — Dateiname des IntelliJ-Tarballs in `files/`.
 - `app_intellij_sha256` — optionale SHA256-Prüfung des Tarballs.
-- `app_intellij_install_dir` — Basis für die Extraktion (Default `{{ common_storage_mount_point }}/apps/jetbrains`, also `/mnt/data/apps/jetbrains`).
+- `app_intellij_install_dir` — Basis für die Extraktion (Default `{{ vm_owner_home }}/apps/jetbrains`, also `~/apps/jetbrains`).
 - `app_intellij_symlink` — Symlink zum `idea`-Launcher.
 - `app_intellij_package_dir` — Staging-Ort des Tarballs auf dem Host.
 - `app_intellij_plugins_subdir` — Unterverzeichnis unter `files/` für Plugins (Default `plugins`).
@@ -150,7 +158,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 `app_postman`-Rolle:
 
 - `app_postman_package_dir` — Staging-Verzeichnis auf dem Host.
-- `app_postman_install_dir` (Default `{{ common_storage_mount_point }}/apps/Postman`, also `/mnt/data/apps/Postman`) — Zielverzeichnis nach Extraction.
+- `app_postman_install_dir` (Default `{{ vm_owner_home }}/apps/Postman`, also `~/apps/Postman`) — Zielverzeichnis nach Extraction.
 - `app_postman_executable_name` (Default `Postman`) — Name des Launcher-Binarys im Install-Dir.
 - `app_postman_symlink` (Default `/usr/local/bin/postman`).
 - `app_postman_desktop_entry` / `app_postman_desktop_icon` — Pfad + Icon-Pfad
@@ -161,7 +169,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 `app_git`-Rolle:
 
-- `app_git_target_root` — Pflichtwurzel für alle Repo-Targets (Default `/mnt/data`).
+- `app_git_target_root` — Pflichtwurzel für alle Repo-Targets (Default `{{ vm_owner_home }}`).
 - SSH-Key: wird von `app_keyring` aus `user_data[*].ssh_privkey` / `.ssh_pubkey` /
   `.ssh_keyfilename` deployed (via `common_vm_owner_facts` als `vm_owner_ssh_*`
   exponiert). Privater Key wird passphrase-encrypted erwartet; ist `ssh_privkey`
@@ -170,7 +178,16 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   Wenn leer, werden die Tasks übersprungen.
 - `app_git_global_config` — Dict von zusätzlichen `git config --global`-Einträgen. Defaults:
   `init.defaultBranch=main`, `pull.rebase=false`, `fetch.prune=true`, `core.editor=vim`,
-  `credential.helper=cache --timeout=14400`.
+  `credential.helper=libsecret`.
+- GitLab/GitHub-Zugriff ohne dass der Admin Geheimnisse kennt:
+  - **SSH:** Der User erzeugt einen Key mit Passphrase (`ssh-keygen -t ed25519`), legt
+    `ssh_pubkey` + verschlüsselten `ssh_privkey` in `user_data` ab und lädt den Public Key in
+    GitLab hoch. gnome-keyring entsperrt den Key beim Login.
+  - **HTTPS mit Personal Access Token:** Der Token kommt nicht ins Repo. Beim ersten HTTPS-
+    `clone`/`push` gibt der User ihn einmal ein; `git-credential-libsecret` speichert ihn
+    verschlüsselt in gnome-keyring (entsperrt mit dem Login-Passwort). Ohne entsperrten Keyring,
+    z.B. in einer reinen SSH-Sitzung ohne Desktop, fragt git erneut nach dem Token.
+- `app_git_packages` — installierte Pakete (Default `git`, `git-credential-libsecret`, `openssh-clients`).
 - Host-Keys: kein vorab-Pinning. Das Clone-Script nutzt `StrictHostKeyChecking=accept-new`,
   d.h. neue Hosts werden beim ersten Clone in `~/.ssh/known_hosts` aufgenommen (TOFU);
   ab dem zweiten Clone gilt strikte Prüfung gegen den Erst-Eintrag.
@@ -180,9 +197,9 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   ```yaml
   app_git_repos:
     - repo: git@github.com:org/service-a.git
-      target: /mnt/data/work/git/service-a
+      target: /home/huhu/work/git/service-a
     - repo: git@github.com:org/service-b.git
-      target: /mnt/data/work/git/service-b
+      target: /home/huhu/work/git/service-b
   ```
 
   Die Clones laufen **nicht** während des Ansible-Runs, sondern beim ersten
@@ -217,7 +234,9 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_podman_subuid_count`
 - `app_podman_enable_lingering`
 - `app_podman_verify_rootless`
-- `app_podman_storage_base` — Wurzel für Container-Storage (Default `/mnt/data/podman`).
+- `app_podman_root_graphroot` — Container-Storage für root (Default `/var/lib/containers/storage`).
+- `app_podman_user_graphroot` — rootless Container-Storage für `vm_owner[0]`
+  (Default `{{ vm_owner_home }}/.local/share/containers/storage`).
   Root nutzt `<base>/root/storage`, `vm_owner[0]` nutzt `<base>/<user>/storage`.
 - `app_podman_storage_driver` / `app_podman_storage_mount_program` — Overlay-Treiber-Konfiguration.
 - `app_podman_harbor_host` — Hostname der Harbor-Instanz (z. B. `harbor.example.com`).
@@ -268,7 +287,8 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_maven_profile_path` — Pfad zum Profile-Snippet (setzt `M2_HOME`, `MAVEN_HOME`, `PATH`).
 - `app_maven_nexus_repository` — URL des Maven-Repositories in Nexus (`<mirror>` in `settings.xml`).
 - `app_maven_proxy_host` / `app_maven_proxy_port` — Proxy-Daten für die `<proxies>`-Sektion.
-- `app_maven_non_proxy_hosts` — Pipe-getrennte Liste der vom Proxy ausgenommenen Hosts.
+- `app_maven_non_proxy_hosts` — Pipe-getrennte Liste der vom Proxy ausgenommenen Hosts. Default:
+  abgeleitet aus `common_nexus_no_proxy` (`.firma.intern` → `*.firma.intern`).
 
 `app_nvm`-Rolle:
 
@@ -285,8 +305,80 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   `nvm install` ohne Netzwerk-Fetch (weder Nexus noch nodejs.org).
 - `app_nvm_set_default` — Default-Alias über `nvm alias default` setzen.
 - `app_nvm_npm_registry_url` — npm-Registry für `~vm_owner/.npmrc` (Default = `devmachine_npm_registry_url`).
-- `app_nvm_proxy_url` — HTTP/HTTPS-Proxy für ad-hoc-Fetches (wird mit file://-Mirror nicht benötigt).
 - `app_nvm_install_subdir`, `app_nvm_profile_path` — Verzeichnis und Profile-Snippet.
+
+`app_privoxy`-Rolle:
+
+- Installiert `privoxy` aus EPEL (wie `app_cli`; DNF muss EPEL bzw. einen Mirror auflösen).
+- Schreibt `/etc/privoxy/config` komplett aus einem Template und prüft es vor dem Ersetzen mit
+  `privoxy --config-test`. Die Action-/Filter-Dateien des RPMs bleiben unverändert.
+- `app_privoxy_listen_address` (Default `127.0.0.1:8118`). Andere Adressen brauchen zusätzlich
+  einen Port in `common_dev_firewall_tcp_ports`.
+- `app_privoxy_forward_proxy` (Default `{{ proxy_fqdn }}:{{ proxy_port }}`) — Upstream für alle
+  Requests; leer = direkt.
+- `app_privoxy_direct_domains` (Default `[]`) — Domains am Upstream vorbei, z.B. `.firma.intern`.
+  Loopback geht immer direkt.
+- `app_privoxy_filtering_enabled` (Default `false`) — Werbe-/Tracker-Filter von Privoxy.
+- `app_privoxy_extra_config` — rohe Zusatzzeilen am Ende der Config.
+
+`app_openvox_agent`-Rolle:
+
+- Installiert `openvox-agent-<version>.el9.x86_64.rpm` aus `roles/app_openvox_agent/files/`
+  (per `tools/download-tools.sh` von `yum.voxpupuli.org`; Version dort über
+  `OPENVOX_AGENT_VERSION`).
+- `app_openvox_agent_version` (Default `8.34.0-1`) — muss zur heruntergeladenen Datei passen.
+- `app_openvox_agent_sha256` — optionales Checksum-Pinning.
+- `app_openvox_agent_extra_rpms` — weitere RPMs aus `roles/app_openvox_agent/files/`, die mit dem
+  Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_2.5.1_linux_amd64.rpm`.
+  `download-tools.sh` holt jig aus den GitHub-Releases von `voxpupuli/jig` (Version über
+  `JIG_VERSION`, Default `2.5.1`) und prüft es gegen die `sha256sums.txt` des Releases.
+- `app_openvox_agent_server` (Default `""`) — Puppet-Server. **Leer = Dienst `puppet` bleibt
+  gestoppt und deaktiviert**, damit ein frischer Host keinen Cert-Request an einen unbekannten
+  Server schickt.
+- `app_openvox_agent_ca_server`, `app_openvox_agent_environment` (Default `production`),
+  `app_openvox_agent_runinterval` (Default `30m`), `app_openvox_agent_certname` (leer = FQDN).
+- `app_openvox_agent_extra_settings` — weitere `[agent]`-Optionen als Dict.
+  Leere Werte entfernen die Option aus `puppet.conf`.
+
+`app_rpmbuild`-Rolle:
+
+- Installiert `app_rpmbuild_packages`: `rpm-build`, `rpmdevtools`, `rpmlint` (EPEL),
+  `redhat-rpm-config`, `systemd-rpm-macros`, `createrepo_c`, `dnf-plugins-core`, `gcc`, `make`.
+- Legt für `vm_owner[0]` den Build-Baum `app_rpmbuild_topdir` (Default `~/rpmbuild`) mit
+  `BUILD`, `BUILDROOT`, `RPMS`, `SOURCES`, `SPECS`, `SRPMS` an und setzt `%_topdir` in
+  `~/.rpmmacros`. Weitere Macros über `app_rpmbuild_macros` (Dict). Von Hand eingetragene
+  Macros bleiben erhalten.
+- `app_rpmbuild_mock_enabled` (Default `false`) — installiert `mock` (EPEL) und nimmt
+  `vm_owner[0]` in die Gruppe `mock` auf. Die Chroot-Repos müssen über Proxy/Nexus erreichbar sein.
+
+Typischer Ablauf:
+
+```bash
+cd ~/rpmbuild/SPECS
+rpmdev-newspec foo          # Spec-Gerüst
+spectool -g -R foo.spec     # Sources nach ~/rpmbuild/SOURCES (über Proxy)
+sudo dnf builddep foo.spec  # BuildRequires installieren
+rpmbuild -ba foo.spec       # RPM + SRPM nach ~/rpmbuild/{RPMS,SRPMS}
+rpmlint ../RPMS/*/foo-*.rpm
+```
+
+`common_cron`-Rolle:
+
+- Installiert `cronie`, aktiviert `crond` und verwaltet Jobs über `ansible.builtin.cron`.
+- `common_cron_jobs` (Default `[]`) — Liste von Jobs mit `name` (Pflicht, eindeutig pro
+  User/`cron_file`), `job`, `user` (Default `root`), `minute`/`hour`/`day`/`month`/`weekday`
+  oder `special_time`, optional `cron_file` (`/etc/cron.d/`), `disabled`, `state`.
+- `common_cron_env` — Variablen am Kopf einer Crontab (`MAILTO`, `PATH`, …).
+- Ungültige Einträge (fehlender `name`/`job`, doppelte Namen, falsches `special_time`) brechen
+  den Lauf vor jeder Änderung ab.
+
+```yaml
+common_cron_jobs:
+  - name: podman image prune
+    user: "{{ vm_owner_name }}"
+    special_time: weekly
+    job: podman image prune -af >/dev/null 2>&1
+```
 
 `common_nexus`-Rolle (Foundation — alle anderen Rollen referenzieren die Variablen):
 
@@ -362,7 +454,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `common_xrdp_ini_entries`
 - `common_xrdp_sesman_ini_entries`
 
-`common_storage`-Rolle (zwei unabhängige Concerns):
+`common_storage`-Rolle:
 
 Concern 1 — root LV mit freiem VG-Platz erweitern (Default **on**, no-op wenn nichts frei):
 
@@ -370,23 +462,55 @@ Concern 1 — root LV mit freiem VG-Platz erweitern (Default **on**, no-op wenn 
 - `common_storage_grow_root_vg` (Default `vg0`) — VG in der das Ziel-LV liegt
 - `common_storage_grow_root_lv` (Default `root`) — LV das erweitert wird (online XFS/ext4-Grow)
 
-Concern 2 — frische Daten-Disk einrichten (PV → VG → LV → FS → Mount). Default **on** weil
-diese Devmachine `/dev/sdb` als 100-GB-Daten-Disk hat; auf Hosts ohne diese Disk knallt der
-Run am „storage device not found"-Assert — dann `common_storage_setup_enabled: false` setzen.
+Concern 2 — TMPDIR umlenken (Default **off**):
 
-- `common_storage_setup_enabled` (Default `true`)
-- `common_storage_device` (Default `/dev/sdb`)
-- `common_storage_vg_name` (Default `vg_devdata`)
-- `common_storage_lv_name` (Default `lv_workspaces`)
-- `common_storage_lv_size` (Default `100%FREE`)
-- `common_storage_fs_type` (Default `xfs`)
-- `common_storage_mount_point` (Default `/mnt/data`) — wird auch von App-Rollen referenziert
-- `common_storage_mount_options`
+- `common_storage_tmpdir_path` (Default `""`) — leer entfernt eine `TMPDIR=`-Zeile aus
+  `/etc/environment`. Nur setzen, wenn `/tmp` `noexec` bleiben muss.
+
+Concern 3 — `noexec` von `/tmp` entfernen (Default **on**):
+
+- `common_storage_tmp_remove_noexec` (Default `true`)
+- `common_storage_tmp_mount_options`
 
 Übergreifend:
 
-- `vm_owner` — Liste mit genau einem User, der den Workspace-Mount besitzt und für den die
-  VS Code-Extensions installiert werden.
+- `vm_owner` — Liste mit genau einem User. In dessen Home liegen Apps, Workspace und Toolchains,
+  und für ihn werden die VS Code-Extensions installiert.
+- `user_data` — Liste mit den Daten je User; der Eintrag mit `username == vm_owner[0]` wird
+  verwendet (`common_vm_owner_facts`):
+
+  ```yaml
+  user_data:
+    - username: huhu
+      fullname: Hu Hu
+      email: huhu@firma.intern
+      ssh_keyfilename: id_ed25519
+      ssh_pubkey: "ssh-ed25519 AAAA… huhu@firma.intern"
+      ssh_privkey: |          # passphrase-verschlüsselt, Passphrase kennt nur der User
+        -----BEGIN OPENSSH PRIVATE KEY-----
+        …
+      password_hash: "$6$…"   # optional, siehe „Login-Passwort“
+  ```
+
+Login-Passwort (`common_vm_owner_password`):
+
+Das Linux-Passwort von `vm_owner[0]` (u.a. für den xrdp-Login) wird aus einem **Hash** gesetzt, den
+der User selbst erzeugt — das Klartext-Passwort sieht weder der Admin noch das Repo:
+
+1. Der User erzeugt den Hash (Eingabe ohne Echo, landet nicht in der Shell-History):
+   ```bash
+   openssl passwd -6
+   ```
+2. Die Ausgabe (`$6$…`) kommt als `password_hash` in seinen `user_data`-Eintrag, z.B. per PR.
+   Empfohlen: zusätzlich mit `ansible-vault encrypt_string` verschlüsseln, denn ein Hash im
+   Repo lässt sich offline per Brute Force angreifen — ein starkes Passwort ist Pflicht.
+
+- Akzeptiert werden nur crypt-Hashes (`$6$` SHA-512, `$y$` yescrypt, `$5$` SHA-256). Ein
+  versehentlich eingetragenes Klartext-Passwort bricht den Lauf ab, bevor es `/etc/shadow` erreicht.
+- `common_vm_owner_password_update` (Default `always`): Das Inventory ist maßgeblich — ein
+  späteres `passwd` auf der Maschine wird beim nächsten Lauf zurückgesetzt. Passwortwechsel also
+  über einen neuen Hash im Repo.
+- Ohne `password_hash` bleibt das Passwort unverändert (Hinweis im Lauf).
 
 Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.
@@ -405,7 +529,7 @@ Git-Workspace:
   (TOFU beim ersten Connect, ab dem zweiten Clone strikt). Wer pinnen will, kann `~/.ssh/known_hosts`
   selbst befüllen (z.B. per host_vars).
 - Repos werden über `app_git_repos` als Liste von `{repo, target}`-Dicts konfiguriert. `target`
-  ist immer ein absoluter Pfad **unter `/mnt/data`** (oder `app_git_target_root`, falls überschrieben).
+  ist immer ein absoluter Pfad **unter `app_git_target_root`** (Default: Home von `vm_owner[0]`).
 - Geklont wird beim ersten User-Login durch das Autostart-Script (nicht im Ansible-Run): es lädt
   den Key via `ssh-add` in den gnome-keyring-Agent, klont alle Repos und löscht sich selbst, sobald
   jedes `target/.git` existiert. Fehlt `ssh_privkey` in `user_data`, gibt die Rolle einen Hinweis
@@ -454,9 +578,9 @@ nvm + Node.js (rolle `app_nvm`):
 Podman rootless:
 
 - Rolle `app_podman` installiert podman + slirp4netns/fuse-overlayfs/crun + `policycoreutils-python-utils`.
-- Container-Storage wird auf `/mnt/data/podman/{root,<vm_owner>}/storage` umgezogen
-  (steuerbar via `app_podman_storage_base`). SELinux-Kontext `container_var_lib_t` wird per
-  `semanage fcontext` registriert und mit `restorecon` angewendet.
+- Container-Storage liegt an den Standard-Orten (`/var/lib/containers/storage` für root,
+  `~/.local/share/containers/storage` rootless), steuerbar via `app_podman_root_graphroot` /
+  `app_podman_user_graphroot`. Die SELinux-Policy kennt diese Pfade bereits.
 - `/etc/containers/registries.conf` enthält Harbor (`app_podman_harbor_host`) als ersten
   Eintrag in `unqualified-search-registries`. Harbor wird über den bereits konfigurierten
   HTTP/HTTPS-Proxy aus `/etc/profile.d/devmachine-nexus.sh` erreicht.
@@ -501,35 +625,38 @@ xrdp / XFCE:
   (RHEL 9.6 hat XFCE/xrdp nicht in den Standard-Repos — typischerweise EPEL oder ein
   entsprechender Nexus-Mirror).
 
-Storage / Workspace-Mount:
+Storage:
 
-`common_storage` hat **zwei unabhängige Concerns**, beide standardmäßig **aktiv**:
+`common_storage` hat drei unabhängige Concerns:
 
-- **Concern 1 — root LV erweitern**: nutzt freien Platz in einer bestehenden VG (Default `vg0`) um
-  das Root-LV (Default `root`) zu vergrößern. Online-Grow für XFS / ext4 über
+- **Concern 1 — root LV erweitern** (Default aktiv): nutzt freien Platz in einer bestehenden VG
+  (Default `vg0`) um das Root-LV (Default `root`) zu vergrößern. Online-Grow für XFS / ext4 über
   `community.general.lvol` mit `size: +100%FREE resizefs: true`. No-op wenn die VG nicht existiert
   oder 0 Byte free hat. Deaktivieren via `common_storage_grow_root_enabled: false`.
-- **Concern 2 — Daten-Disk einrichten**: legt einen LVM-Stack (PV → VG `vg_devdata` → LV
-  `lv_workspaces` → XFS) auf einer dedizierten Disk an (Default `/dev/sdb`) und mountet sie unter
-  `common_storage_mount_point` (Default `/mnt/data`). Deaktivieren via
-  `common_storage_setup_enabled: false` (notwendig auf Hosts ohne `/dev/sdb`).
+- **Concern 2 — TMPDIR** (Default aus): `common_storage_tmpdir_path` setzt `TMPDIR` systemweit in
+  `/etc/environment`. Leer (Default) entfernt den Eintrag.
+- **Concern 3 — `/tmp` ohne `noexec`** (Default aktiv): systemd-Drop-in für `tmp.mount` bzw.
+  Umschreiben des `/etc/fstab`-Eintrags; Änderungen lösen einen Reboot aus.
 
-- `vm_owner` muss als Liste mit genau einem Eintrag gesetzt sein (z. B. `vm_owner: ['huhu']`).
-  Der Mountpoint gehört diesem User; die primäre Gruppe wird automatisch aus passwd/group aufgelöst.
-- Die Rolle bricht ab, wenn das Device bereits gemountet ist, die Root-Partition trägt oder
-  eine nicht-LVM-Signatur enthält (Schutz vor versehentlichem Daten-Wipe). Bestehende LVM-Strukturen
-  werden idempotent erkannt.
-- LVM-CLI via `ansible.builtin.command`; root-Extend via `community.general.lvol`.
-- App-Installs landen unter `{{ common_storage_mount_point }}/apps/...` (also `/mnt/data/apps/...`)
-  statt auf `/opt`, um den OS-Disk klein zu halten. Betroffen: app_intellij, app_postman,
-  app_nextcloud, app_keepassxc; staging-Verzeichnisse von app_vscode und app_chrome.
-- Workspace-Pfad der `app_workspace`-Rolle (Default `/mnt/data/work`) und Podman-Container-Storage
-  (`app_podman_storage_base`, Default `/mnt/data/containers`) liegen ebenfalls unter dem Mount.
+Eine separate Daten-Disk (früher `/mnt/data`) wird nicht mehr eingerichtet. Alles liegt im Home
+von `vm_owner[0]`:
+
+- App-Installs und Paket-Staging unter `~/apps/...` (`app_intellij`, `app_postman`, `app_nextcloud`,
+  `app_keepassxc`, `app_maven`, `app_go`; Staging von `app_vscode`, `app_intellij`, `app_chrome`,
+  `app_postman` unter `~/apps/packages`).
+- Toolchains an ihren Standard-Orten: `~/.nvm`, `~/.pyenv`, `~/.m2` (inkl. `repository`), `~/go`.
+- Workspace `~/work`, Nextcloud-Sync `~/nc`.
+
+**Migration bestehender Hosts mit `/mnt/data`:** Die Rollen legen keine Symlinks mehr auf die
+Daten-Disk an und räumen alte auch nicht ab. Vor dem ersten Lauf die alten Symlinks im Home
+(`~/.cache`, `~/.local`, `~/.npm`, `~/.pip`, `~/node_modules`, `~/.npm-global`, `~/.vscode*`,
+`~/.m2`, `~/.java`, `~/.nvm`, `~/.pyenv`, `~/work`) durch echte Verzeichnisse ersetzen, z.B.
+`rm ~/.m2 && rsync -a /mnt/data/maven/ ~/.m2/`. Danach den Mount aus `/etc/fstab` entfernen.
 
 Workspace:
 
-- `vm_owner[0]` bekommt einen Workspace unter `{{ app_workspace_root }}` (Default `/mnt/data/work/`)
-  + Symlink `~/{{ app_workspace_link_name }}` (Default `~/work`).
+- `vm_owner[0]` bekommt einen Workspace unter `{{ app_workspace_root }}` (Default `~/work`).
+  Ein Symlink `~/{{ app_workspace_link_name }}` entsteht nur bei abweichendem `app_workspace_root`.
 
 ## Ausführung
 
@@ -539,10 +666,10 @@ ansible-playbook playbooks/devmachine.yml \
   -e '{"vm_owner": ["huhu"]}'
 ```
 
-Für Remote-Hosts den User-Namen in `host_vars/myserver.yml` setzen:
+Für Remote-Hosts den User-Namen in `inventory/host_vars/<hostname>/main.yml` setzen:
 
 ```yaml
-# inventory/host_vars/myserver.yml
+# inventory/host_vars/myserver/main.yml
 vm_owner:
   - huhu
 ```
@@ -550,4 +677,32 @@ vm_owner:
 ```bash
 ansible-playbook playbooks/devmachine.yml
 ```
+
+### Inventory-Struktur
+
+`ansible.cfg` zeigt auf `inventory/hosts.ini`. Ansible liest die Variablen-Ordner
+automatisch neben der Inventory-Datei ein:
+
+```
+inventory/
+├── hosts.ini
+├── group_vars/
+│   ├── all/main.yml            # alle Hosts (inkl. localhost)
+│   └── devmachines/
+│       ├── main.yml            # Gruppe [devmachines], z.B. Nexus-/Proxy-Endpoints
+│       └── vault.yml           # optional, ansible-vault-verschlüsselt
+└── host_vars/
+    └── <hostname>/
+        ├── main.yml            # z.B. vm_owner
+        └── vault.yml           # optional, ansible-vault-verschlüsselt
+```
+
+Rangfolge (niedrig → hoch): Rollen-`defaults/` < `group_vars/all` < `group_vars/<gruppe>`
+< `host_vars/<host>` < `-e`/`--extra-vars`.
+
+Secrets kommen verschlüsselt in eine `vault.yml` neben der `main.yml`
+(`ansible-vault create inventory/group_vars/devmachines/vault.yml`). Lege sie mit dem
+Präfix `vault_` ab und referenziere sie in `main.yml`, z.B.
+`app_podman_auth_json: "{{ vault_app_podman_auth_json }}"`. Beim Lauf
+`--ask-vault-pass` angeben.
 

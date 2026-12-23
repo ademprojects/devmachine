@@ -1,0 +1,37 @@
+---
+- name: Install RPM build toolchain
+  ansible.builtin.dnf:
+    name: "{{ app_rpmbuild_packages + (['mock'] if (app_rpmbuild_mock_enabled | bool) else []) }}"
+    state: present
+
+- name: Add vm_owner to mock group
+  ansible.builtin.user:
+    name: "{{ vm_owner_name }}"
+    groups: mock
+    append: true
+  when: app_rpmbuild_mock_enabled | bool
+
+- name: Ensure rpmbuild tree exists for vm_owner
+  ansible.builtin.file:
+    path: "{{ app_rpmbuild_topdir }}/{{ item }}"
+    state: directory
+    owner: "{{ vm_owner_name }}"
+    group: "{{ vm_owner_group }}"
+    mode: "0755"
+  loop: "{{ [''] + app_rpmbuild_subdirs }}"
+  loop_control:
+    label: "{{ app_rpmbuild_topdir }}/{{ item }}"
+
+# Line-wise (not a full template) so macros the user adds by hand stay.
+- name: Configure ~/.rpmmacros for vm_owner
+  ansible.builtin.lineinfile:
+    path: "{{ vm_owner_home }}/.rpmmacros"
+    regexp: "^{{ item.key | regex_escape }}\\s"
+    line: "{{ item.key }} {{ item.value }}"
+    create: true
+    owner: "{{ vm_owner_name }}"
+    group: "{{ vm_owner_group }}"
+    mode: "0644"
+  loop: "{{ {'%_topdir': app_rpmbuild_topdir} | combine(app_rpmbuild_macros) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

@@ -87,64 +87,66 @@
     state: present
     disable_gpg_check: true
 
-# Relocate VS Code's per-user state to /mnt/data. ~/.vscode-server can grow
-# to GB-scale once Remote-SSH is in use (downloaded server bundles, language
-# server caches, extension data). Done before per_user.yml so extension
-# installs already land on the data disk.
+# Wrap VS Code so it inherits the per-app toolchain env on XFCE menu launches
+# (dbus-activation skips /etc/profile.d). Without this, Java / Maven / Python /
+# Go / Node LSP servers and build tasks start with a near-empty env and can't
+# locate their toolchains on first project open. The wrapper lives in
+# /usr/local/bin (higher in PATH than /usr/bin), and the desktop entry is
+# rewritten further down to point at it.
 
-- name: Ensure /mnt/data/vscode/ subdirs exist
-  ansible.builtin.file:
-    path: "{{ common_storage_mount_point | default('/mnt/data') }}/vscode/{{ item }}"
-    state: directory
-    owner: "{{ vm_owner_name }}"
-    group: "{{ vm_owner_group }}"
+- name: Write devmachine VS Code launcher wrapper
+  ansible.builtin.copy:
+    dest: "{{ app_vscode_wrapper_path }}"
+    owner: root
+    group: root
     mode: "0755"
-    setype: user_home_t
-    seuser: system_u
-  loop:
-    - vscode
-    - vscode-server
-    - vscode-shared
+    content: |
+      #!/bin/bash
+      # Ansible-managed (roles/app_vscode). Sources /etc/profile.d/app-*.sh
+      # so language servers, integrated terminal and build tasks inherit
+      # JAVA_HOME, M2_HOME/MAVEN_HOME, GOROOT/GOPATH/GOPROXY/GOSUMDB,
+      # NVM_DIR, PYENV_ROOT (and SSH_AUTH_SOCK, REGISTRY_AUTH_FILE) before
+      # exec'ing the real VS Code launcher. Every app-*.sh in profile.d is
+      # env-only — no interactive shell side effects to leak into the IDE.
+      # Safety net: dbus-activated processes can start with PATH="" — without
+      # this, profile.d's PATH=$GOROOT/bin:$M2_HOME/bin:$PATH would drop the
+      # base system PATH (/usr/bin, /usr/local/bin) and leave the IDE unable
+      # to spawn even `git` or `bash`.
+      [ -z "$PATH" ] && export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+      for f in /etc/profile.d/app-*.sh; do
+        [ -r "$f" ] && . "$f"
+      done
+      exec {{ app_vscode_real_binary }} "$@"
 
-- name: Stat existing ~vm_owner VS Code dirs
-  ansible.builtin.stat:
-    path: "{{ vm_owner_home }}/{{ item }}"
-  register: app_vscode_dir_stat
-  loop:
-    - .vscode
-    - .vscode-server
-    - .vscode-shared
+# RPM's /usr/share/applications/code.desktop has Exec=/usr/share/code/code,
+# which bypasses the wrapper above. Replace it so XFCE menu / panel launches
+# also pick up the toolchain env. RPM upgrade would revert this — on the
+# air-gapped devmachine that only happens via re-deploy, which re-applies it.
+- name: Override VS Code desktop entry to use the devmachine wrapper
+  ansible.builtin.copy:
+    dest: "{{ app_vscode_desktop_entry }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Desktop Entry]
+      Name=Visual Studio Code
+      Comment=Code Editing. Redefined.
+      GenericName=Text Editor
+      Exec={{ app_vscode_wrapper_path }} --unity-launch %F
+      Icon={{ app_vscode_desktop_icon }}
+      Type=Application
+      StartupNotify=false
+      StartupWMClass=Code
+      Categories=TextEditor;Development;IDE;
+      MimeType=text/plain;inode/directory;application/x-code-workspace;
+      Actions=new-empty-window;
+      Keywords=vscode;
 
-- name: Refuse to clobber existing real ~/.vscode* directories
-  ansible.builtin.fail:
-    msg: >-
-      {{ vm_owner_home }}/{{ item.item }} exists as a real directory.
-      Move it to the data disk and remove, then re-run:
-        rsync -a {{ vm_owner_home }}/{{ item.item }}/ {{ common_storage_mount_point | default('/mnt/data') }}/vscode/{{ item.item | regex_replace('^\\.', '') }}/
-        rm -rf {{ vm_owner_home }}/{{ item.item }}
-  loop: "{{ app_vscode_dir_stat.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  when:
-    - item.stat.exists
-    - item.stat.isdir
-    - not item.stat.islnk
-
-- name: Symlink ~vm_owner VS Code dirs to data-disk
-  ansible.builtin.file:
-    src: "{{ common_storage_mount_point | default('/mnt/data') }}/vscode/{{ item.dest }}"
-    dest: "{{ vm_owner_home }}/{{ item.link }}"
-    state: link
-    owner: "{{ vm_owner_name }}"
-    group: "{{ vm_owner_group }}"
-    follow: false
-    force: true
-  loop:
-    - { link: .vscode,        dest: vscode }
-    - { link: .vscode-server, dest: vscode-server }
-    - { link: .vscode-shared, dest: vscode-shared }
-  loop_control:
-    label: "{{ item.link }} -> {{ item.dest }}"
+      [Desktop Action new-empty-window]
+      Name=New Empty Window
+      Exec={{ app_vscode_wrapper_path }} --new-window %F
+      Icon={{ app_vscode_desktop_icon }}
 
 - name: Provision VS Code extensions for vm_owner
   ansible.builtin.include_tasks: per_user.yml

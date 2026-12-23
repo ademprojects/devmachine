@@ -1,0 +1,19 @@
+---
+# Sets vm_owner's Linux login password (needed for xrdp) from a crypt(3)
+# hash the user generates themselves — the plaintext never leaves the user:
+#
+#   openssl passwd -6            # SHA-512-crypt, prompts without echo
+#
+# The hash goes into user_data[*].password_hash (exposed as
+# vm_owner_password_hash by common_vm_owner_facts). Empty = role does nothing.
+#
+# always: the hash in the inventory is authoritative — a later `passwd` on
+#         the machine is reset on the next run.
+# on_create: only for newly created users; since this playbook never creates
+#         users, the hash would then effectively never be applied.
+common_vm_owner_password_update: always
+
+# Accepted hash schemes: SHA-512 ($6$, RHEL 9 default), yescrypt ($y$),
+# SHA-256 ($5$). Anything else (e.g. a plaintext password pasted by mistake)
+# fails the run before it reaches /etc/shadow.
+common_vm_owner_password_hash_regex: '^[$](6|y|5)[$][^\s:]+$'

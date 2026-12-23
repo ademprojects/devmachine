@@ -3,7 +3,7 @@
 # by tools/download-tools.sh (latest stable) and land in
 # roles/app_vscode/files/ — the role auto-discovers exactly one of each.
 app_vscode_sha256: ""
-app_vscode_package_dir: "{{ common_storage_mount_point | default('/mnt/data') }}/apps/packages"
+app_vscode_package_dir: "{{ vm_owner_home }}/apps/packages"
 app_vscode_plugins_subdir: plugins
 
 # Proxy bootstrap for ~/.config/Code/User/settings.json. Written with
@@ -12,3 +12,37 @@ app_vscode_plugins_subdir: plugins
 # and re-run to pick up changed defaults.
 app_vscode_proxy_url: "{{ proxy_url }}"
 app_vscode_proxy_strict_ssl: true
+
+# Launcher wrapper — see tasks/main.yml. Sources /etc/profile.d/app-*.sh
+# before exec'ing the real VS Code binary so language servers + integrated
+# terminal + build tasks inherit JAVA_HOME, M2_HOME, GOROOT/GOPATH/GOPROXY,
+# NVM_DIR, PYENV_ROOT etc. on XFCE menu launch.
+app_vscode_wrapper_path: /usr/local/bin/code
+# Path to the real VS Code launcher shipped by the RPM. /usr/share/code/bin/code
+# is the official entry-point shell wrapper (not the Electron binary itself).
+app_vscode_real_binary: /usr/share/code/bin/code
+app_vscode_desktop_entry: /usr/share/applications/code.desktop
+# Icon name registered by the RPM under /usr/share/pixmaps/com.visualstudio.code.png
+# and /usr/share/icons/hicolor/.../apps/vscode.png. Keep this matching the RPM.
+app_vscode_desktop_icon: vscode
+
+# Plugin-specific toolchain pointers baked into the bootstrap settings.json
+# (per_user.yml, force: false). Sources of truth:
+#   JDK paths           → app_java's installed packages (/usr/lib/jvm/java-*-openjdk)
+#   Maven CLI / settings → app_maven's "current" symlink + ~/.m2/settings.xml
+#   Python interpreter  → app_pyenv's shim (dispatches to `pyenv global` version)
+# Red Hat Java extension requires exactly one entry with "default: true"; non-
+# existing JDK paths get filtered at task time, so listing all three versions
+# here is safe even on RHEL 9.6 (which only ships JDK 17 + 21).
+app_vscode_java_home: "/usr/lib/jvm/java-{{ app_java_default_version | default('21') }}-openjdk"
+app_vscode_java_runtimes:
+  - name: JavaSE-17
+    path: /usr/lib/jvm/java-17-openjdk
+  - name: JavaSE-21
+    path: /usr/lib/jvm/java-21-openjdk
+    default: true
+  - name: JavaSE-25
+    path: /usr/lib/jvm/java-25-openjdk
+app_vscode_maven_executable: /usr/local/bin/mvn
+app_vscode_maven_settings_file: "{{ vm_owner_home }}/.m2/settings.xml"
+app_vscode_python_interpreter: "{{ vm_owner_home }}/.pyenv/shims/python"

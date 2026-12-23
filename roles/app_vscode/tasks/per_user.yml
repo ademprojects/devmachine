@@ -54,9 +54,10 @@
   when: (item | regex_replace('\\.vsix$', '') | lower)
     not in (app_vscode_installed_extensions.stdout_lines | map('lower') | list)
 
-# Bootstrap proxy settings into the user's settings.json. force: false keeps
-# subsequent UI-driven settings changes intact — to pick up updated defaults,
-# delete ~/.config/Code/User/settings.json and re-run the playbook.
+# Bootstrap proxy + toolchain settings into the user's settings.json.
+# force: false keeps subsequent UI-driven settings changes intact — to pick
+# up updated defaults, delete ~/.config/Code/User/settings.json and re-run
+# the playbook.
 - name: Ensure VS Code user config dir exists for {{ app_vscode_target_user }}
   ansible.builtin.file:
     path: "{{ app_vscode_target_user_home }}/.config/Code/User"
@@ -65,16 +66,64 @@
   become: true
   become_user: "{{ app_vscode_target_user }}"
 
-- name: Bootstrap VS Code settings.json with proxy config
+# Filter app_vscode_java_runtimes down to the JDKs actually present on this
+# host. Red Hat Java extension logs warnings (and may refuse to load) when
+# a configured runtime path doesn't exist — and Java 25 ships only on RHEL
+# 9.7+, so on 9.6 the JDK 25 entry must be dropped.
+- name: Stat configured Java runtime paths
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop: "{{ app_vscode_java_runtimes }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: app_vscode_java_runtime_stats
+
+- name: Resolve Java runtimes list to only existing JDKs
+  ansible.builtin.set_fact:
+    app_vscode_java_runtimes_resolved: >-
+      {{
+        app_vscode_java_runtime_stats.results
+        | selectattr('stat.exists')
+        | map(attribute='item')
+        | list
+      }}
+
+- name: Assert at least one default JDK is present for Red Hat Java extension
+  ansible.builtin.assert:
+    that:
+      - (app_vscode_java_runtimes_resolved | selectattr('default', 'defined') | selectattr('default') | list | length) >= 1
+    fail_msg: >-
+      None of the JDK paths marked 'default: true' in app_vscode_java_runtimes
+      exist on this host. Red Hat Java extension needs exactly one default
+      runtime — install the matching JDK or update the role defaults.
+
+- name: Bootstrap VS Code settings.json with proxy + toolchain config
   ansible.builtin.copy:
     dest: "{{ app_vscode_target_user_home }}/.config/Code/User/settings.json"
     mode: "0644"
     force: false
-    content: |
-      {
-        "http.proxy": "{{ app_vscode_proxy_url }}",
-        "http.proxyStrictSSL": {{ app_vscode_proxy_strict_ssl | bool | tojson }},
-        "http.proxySupport": "on"
-      }
+    # Build the settings dict in a single Jinja expression so Python types
+    # (bool, list of dicts) survive into to_nice_json — wrapping individual
+    # values as YAML strings would render booleans as "True"/"False" strings.
+    content: |-
+      {{
+        {
+          "http.proxy": app_vscode_proxy_url,
+          "http.proxyStrictSSL": app_vscode_proxy_strict_ssl | bool,
+          "http.proxySupport": "on",
+          "java.jdt.ls.java.home": app_vscode_java_home,
+          "java.configuration.runtimes": app_vscode_java_runtimes_resolved,
+          "java.configuration.maven.userSettings": app_vscode_maven_settings_file,
+          "maven.executable.path": app_vscode_maven_executable,
+          "maven.settingsFile": app_vscode_maven_settings_file,
+          "maven.terminal.useJavaHome": true,
+          "python.defaultInterpreterPath": app_vscode_python_interpreter,
+          "python.terminal.activateEnvironment": true,
+          "terminal.integrated.defaultProfile.linux": "bash-login",
+          "terminal.integrated.profiles.linux": {
+            "bash-login": {"path": "bash", "args": ["-l"]}
+          }
+        } | to_nice_json(indent=2)
+      }}
   become: true
   become_user: "{{ app_vscode_target_user }}"

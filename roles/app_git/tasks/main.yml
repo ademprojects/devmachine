@@ -23,11 +23,9 @@
   loop_control:
     label: "{{ item.target }}"
 
-- name: Install git and openssh-clients
+- name: Install git, libsecret credential helper and openssh-clients
   ansible.builtin.dnf:
-    name:
-      - git
-      - openssh-clients
+    name: "{{ app_git_packages }}"
     state: present
 
 - name: Configure git user.name for vm_owner

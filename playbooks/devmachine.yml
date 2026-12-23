@@ -13,6 +13,7 @@
     - role: common_sshd
     - role: common_dev_firewall
     - role: common_sudo
+    - role: common_vm_owner_password
     - role: app_workspace
     - role: app_cli
     - role: app_vscode
@@ -29,4 +30,8 @@
     - role: app_nvm
     - role: app_maven
     - role: app_go
+    - role: app_rpmbuild
     - role: app_git
+    - role: app_privoxy
+    - role: app_openvox_agent
+    - role: common_cron

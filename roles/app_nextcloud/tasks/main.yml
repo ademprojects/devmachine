@@ -137,7 +137,7 @@
       Categories=Network;FileTransfer;Utility;
       StartupWMClass=Nextcloud
 
-- name: Ensure sync directory on data disk exists
+- name: Ensure sync directory exists
   ansible.builtin.file:
     path: "{{ app_nextcloud_sync_dir }}"
     state: directory

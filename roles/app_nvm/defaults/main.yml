@@ -6,10 +6,10 @@
 # `nvm install` (which would require an index.tab + SHASUMS256.txt mirror)
 # is bypassed entirely — nvm picks the versions up on next source.
 app_nvm_install_subdir: .nvm
-# nvm lives on the data disk (installed Node versions + global npm modules can grow).
-# A symlink {{ vm_owner_home }}/.nvm → app_nvm_install_dir keeps tooling that
-# assumes ~/.nvm (incl. profile.d's $HOME/.nvm check) working transparently.
-app_nvm_install_dir: "{{ common_storage_mount_point | default('/mnt/data') }}/nvm"
+# Default: nvm lives directly in ~/.nvm. If you point app_nvm_install_dir
+# elsewhere, the role symlinks {{ vm_owner_home }}/.nvm → app_nvm_install_dir so
+# tooling that assumes ~/.nvm (incl. profile.d's $HOME/.nvm check) keeps working.
+app_nvm_install_dir: "{{ vm_owner_home }}/{{ app_nvm_install_subdir }}"
 app_nvm_profile_path: /etc/profile.d/app-nvm.sh
 # Keep in sync with NODE_VERSIONS in tools/download-tools.sh.
 app_nvm_node_versions:
@@ -22,5 +22,4 @@ app_nvm_set_default: true
 # in the Node version's bin/. Corepack downloads the actual package manager
 # from npm-registry (via Nexus npm-proxy) on first invocation.
 app_nvm_corepack_enabled: true
-app_nvm_proxy_url: "{{ proxy_url }}"
 app_nvm_npm_registry_url: "{{ devmachine_npm_registry_url }}"

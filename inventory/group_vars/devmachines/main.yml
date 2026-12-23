@@ -1,0 +1,36 @@
+---
+# Gemeinsame Werte für alle Hosts der Gruppe [devmachines].
+# Überschreibt die Platzhalter aus roles/common_nexus/defaults/main.yml.
+
+# Upstream-Proxy. Pflicht: ohne erreichbaren Proxy kann u.a. podman keine
+# Images ziehen. Ergibt proxy_url = http://<proxy_fqdn>:<proxy_port>, das
+# common_nexus (profile.d), app_podman (containers.conf, systemd, Pull-Task),
+# app_privoxy (Upstream), Maven, nvm, pyenv und VS Code verwenden.
+# TODO: echten Proxy-Host eintragen (aktuell Platzhalter aus den Defaults).
+devmachine_proxy_scheme: http
+proxy_fqdn: proxy.example.com
+proxy_port: 3128
+
+# Hosts/Domains ohne Proxy (komma-getrennt, z.B. ",.firma.intern" anhängen).
+common_nexus_no_proxy: "localhost,127.0.0.1"
+
+# devmachine_nexus_fqdn: nexus.example.com
+#
+# OpenVox agent: ohne Server bleibt der Dienst gestoppt.
+# app_openvox_agent_server: puppet.firma.intern
+#
+# Privoxy: Domains, die am Upstream-Proxy vorbei direkt gehen.
+# app_privoxy_direct_domains:
+#   - .firma.intern
+#
+# Cronjobs (Format siehe roles/common_cron/defaults/main.yml):
+# common_cron_jobs:
+#   - name: podman image prune
+#     user: "{{ vm_owner_name }}"
+#     special_time: weekly
+#     job: podman image prune -af >/dev/null 2>&1
+#
+# Secrets gehören verschlüsselt in eine Nachbardatei vault.yml:
+#   ansible-vault create inventory/group_vars/devmachines/vault.yml
+# Dort mit Präfix vault_ ablegen und hier nur referenzieren:
+# app_podman_auth_json: "{{ vault_app_podman_auth_json }}"

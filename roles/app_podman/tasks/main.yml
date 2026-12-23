@@ -36,59 +36,12 @@
     creates: "/var/lib/systemd/linger/{{ vm_owner_name }}"
   when: app_podman_enable_lingering | bool
 
-# ---- Container storage relocated to /mnt/data ----
-
-# SELinux context is set explicitly so the file: tasks stay idempotent.
-# Without it Ansible re-applies the policy default every run (the FS root
-# starts as unlabeled_t on a fresh xfs), and the task reports as changed.
-# container_var_lib_t is the type podman expects under its graphroot —
-# matches the fcontext rule added below for content created later.
-- name: Ensure podman storage base directory exists
-  ansible.builtin.file:
-    path: "{{ app_podman_storage_base }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-    setype: container_var_lib_t
-    seuser: system_u
-
-- name: Ensure podman storage directory for root exists
-  ansible.builtin.file:
-    path: "{{ app_podman_storage_base }}/root/storage"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
-    setype: container_var_lib_t
-    seuser: system_u
-
-- name: Ensure podman storage directory for vm_owner exists
-  ansible.builtin.file:
-    path: "{{ app_podman_storage_base }}/user/storage"
-    state: directory
-    owner: "{{ vm_owner_name }}"
-    group: "{{ vm_owner_group }}"
-    mode: "0700"
-    setype: container_var_lib_t
-    seuser: system_u
-
-- name: Add SELinux fcontext for podman storage base
-  ansible.builtin.command:
-    cmd: "semanage fcontext -a -t container_var_lib_t '{{ app_podman_storage_base }}(/.*)?'"
-  register: app_podman_fcontext_added
-  changed_when: app_podman_fcontext_added.rc == 0
-  failed_when:
-    - app_podman_fcontext_added.rc != 0
-    - "'already defined' not in (app_podman_fcontext_added.stderr | default(''))"
-
-- name: Restore SELinux contexts on podman storage base
-  ansible.builtin.command:
-    cmd: "restorecon -RvF {{ app_podman_storage_base }}"
-  register: app_podman_restorecon
-  changed_when: app_podman_restorecon.stdout | length > 0
-  failed_when: false
-  when: app_podman_fcontext_added.changed
+# ---- Container storage ----
+# graphroots default to the standard podman locations, which the RHEL
+# targeted policy already labels correctly (container_var_lib_t for root,
+# data_home_t / container_ro_file_t under ~/.local/share/containers for
+# rootless). Podman creates them on first use, so no explicit directory or
+# fcontext setup is needed here.
 
 # ---- storage.conf (root + vm_owner) ----
 
@@ -110,7 +63,7 @@
       [storage]
       driver = "{{ app_podman_storage_driver }}"
       runroot = "/run/containers/storage"
-      graphroot = "{{ app_podman_storage_base }}/root/storage"
+      graphroot = "{{ app_podman_root_graphroot }}"
 
       [storage.options]
       mount_program = "{{ app_podman_storage_mount_program }}"
@@ -132,7 +85,7 @@
     content: |
       [storage]
       driver = "{{ app_podman_storage_driver }}"
-      graphroot = "{{ app_podman_storage_base }}/user/storage"
+      graphroot = "{{ app_podman_user_graphroot }}"
 
       [storage.options]
       mount_program = "{{ app_podman_storage_mount_program }}"
@@ -368,6 +321,11 @@
     HOME: "{{ vm_owner_home }}"
     XDG_RUNTIME_DIR: "/run/user/{{ vm_owner_uid }}"
     REGISTRY_AUTH_FILE: "{{ vm_owner_home }}/.config/containers/auth.json"
+    # Belt and braces: containers.conf [engine] env already sets the proxy,
+    # but registries are only reachable via the proxy, so pass it explicitly.
+    HTTP_PROXY: "{{ app_podman_proxy_url }}"
+    HTTPS_PROXY: "{{ app_podman_proxy_url }}"
+    NO_PROXY: "{{ app_podman_no_proxy }}"
   loop: "{{ app_podman_image_check.results | default([]) }}"
   loop_control:
     label: "{{ item.item }}"

@@ -10,7 +10,7 @@ app_maven_versions:
   - "3.9.12"
 app_maven_default_version: "3.9.16"
 
-app_maven_install_base: "{{ common_storage_mount_point | default('/mnt/data') }}/apps/maven"
+app_maven_install_base: "{{ vm_owner_home }}/apps/maven"
 # /usr/local/bin/mvn -> {{ install_base }}/current/bin/mvn (active default).
 # Per-version launchers /usr/local/bin/mvn-<ver> let you call a specific
 # version explicitly: `mvn-3.9.12 -version`.
@@ -20,6 +20,10 @@ app_maven_profile_path: /etc/profile.d/app-maven.sh
 app_maven_nexus_repository: "{{ nexus_url }}/public/"
 app_maven_proxy_host: "{{ proxy_fqdn }}"
 app_maven_proxy_port: "{{ proxy_port }}"
-app_maven_non_proxy_hosts: "localhost|127.0.0.1"
-# Maven local repository on the data disk (avoids filling /home with build artifacts).
-app_maven_local_repository: "{{ common_storage_mount_point | default('/mnt/data') }}/maven/repository"
+# Derived from common_nexus_no_proxy (comma list, ".domain" style) into Maven's
+# pipe-separated wildcard syntax: "localhost,.firma.intern" -> "localhost|*.firma.intern".
+app_maven_non_proxy_hosts: >-
+  {{ common_nexus_no_proxy | split(',') | map('trim') | reject('equalto', '')
+     | map('regex_replace', '^[.]', '*.') | join('|') }}
+# Maven local repository (Maven's default location under ~/.m2).
+app_maven_local_repository: "{{ vm_owner_home }}/.m2/repository"

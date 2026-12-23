@@ -1,0 +1,8 @@
+---
+# Variablen für ALLE Hosts (inkl. localhost).
+# Rangfolge (niedrig → hoch): Rollen-defaults < group_vars/all
+#   < group_vars/<gruppe> < host_vars/<host> < -e/--extra-vars
+#
+# Beispiel:
+# vm_owner:
+#   - huhu

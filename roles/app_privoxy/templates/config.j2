@@ -1,0 +1,44 @@
+# {{ ansible_managed }} (roles/app_privoxy)
+confdir /etc/privoxy
+logdir /var/log/privoxy
+logfile logfile
+
+actionsfile match-all.action
+actionsfile default.action
+actionsfile user.action
+filterfile default.filter
+filterfile user.filter
+
+listen-address {{ app_privoxy_listen_address }}
+toggle {{ 1 if app_privoxy_filtering_enabled | bool else 0 }}
+enable-remote-toggle 0
+enable-remote-http-toggle 0
+enable-edit-actions 0
+enforce-blocks 0
+accept-intercepted-requests 0
+allow-cgi-request-crunching 0
+split-large-forms 0
+buffer-limit 4096
+forwarded-connect-retries 0
+keep-alive-timeout {{ app_privoxy_keep_alive_timeout }}
+socket-timeout {{ app_privoxy_socket_timeout }}
+{% if (app_privoxy_log_debug_level | int) > 0 %}
+debug {{ app_privoxy_log_debug_level }}
+{% endif %}
+
+# --- Forwarding (last matching rule wins) ---
+{% if app_privoxy_forward_proxy | length > 0 %}
+forward / {{ app_privoxy_forward_proxy }}
+{% else %}
+forward / .
+{% endif %}
+forward localhost .
+forward 127.*.*.*/ .
+{% for domain in app_privoxy_direct_domains %}
+forward {{ domain }} .
+{% endfor %}
+{% if app_privoxy_extra_config | length > 0 %}
+
+# --- Extra config (app_privoxy_extra_config) ---
+{{ app_privoxy_extra_config }}
+{% endif %}

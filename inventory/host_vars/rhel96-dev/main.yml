@@ -1,0 +1,21 @@
+---
+# Host-spezifische Werte für rhel96-dev (Platzhalter-Host aus hosts.ini).
+# Verzeichnisname == Inventory-Hostname. Für weitere Hosts
+# inventory/host_vars/<hostname>/main.yml anlegen.
+#
+# vm_owner:
+#   - huhu
+#
+# user_data:
+#   - username: huhu
+#     fullname: Hu Hu
+#     email: huhu@firma.intern
+#     ssh_keyfilename: id_ed25519
+#     ssh_pubkey: ""
+#     ssh_privkey: ""
+#     # Login-Passwort als Hash, erzeugt vom User selbst: `openssl passwd -6`
+#     # (Klartext gehört nie hierher; Hash am besten per
+#     # `ansible-vault encrypt_string` verschlüsseln.)
+#     password_hash: "$6$..."
+#
+# Host-eigene Secrets: ansible-vault create inventory/host_vars/rhel96-dev/vault.yml

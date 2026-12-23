@@ -1,0 +1,5 @@
+---
+- name: Restart Privoxy
+  ansible.builtin.systemd:
+    name: "{{ app_privoxy_service }}"
+    state: restarted
