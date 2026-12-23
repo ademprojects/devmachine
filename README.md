@@ -178,7 +178,16 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   Wenn leer, werden die Tasks übersprungen.
 - `app_git_global_config` — Dict von zusätzlichen `git config --global`-Einträgen. Defaults:
   `init.defaultBranch=main`, `pull.rebase=false`, `fetch.prune=true`, `core.editor=vim`,
-  `credential.helper=cache --timeout=14400`.
+  `credential.helper=libsecret`.
+- GitLab/GitHub-Zugriff ohne dass der Admin Geheimnisse kennt:
+  - **SSH:** Der User erzeugt einen Key mit Passphrase (`ssh-keygen -t ed25519`), legt
+    `ssh_pubkey` + verschlüsselten `ssh_privkey` in `user_data` ab und lädt den Public Key in
+    GitLab hoch. gnome-keyring entsperrt den Key beim Login.
+  - **HTTPS mit Personal Access Token:** Der Token kommt nicht ins Repo. Beim ersten HTTPS-
+    `clone`/`push` gibt der User ihn einmal ein; `git-credential-libsecret` speichert ihn
+    verschlüsselt in gnome-keyring (entsperrt mit dem Login-Passwort). Ohne entsperrten Keyring,
+    z.B. in einer reinen SSH-Sitzung ohne Desktop, fragt git erneut nach dem Token.
+- `app_git_packages` — installierte Pakete (Default `git`, `git-credential-libsecret`, `openssh-clients`).
 - Host-Keys: kein vorab-Pinning. Das Clone-Script nutzt `StrictHostKeyChecking=accept-new`,
   d.h. neue Hosts werden beim ersten Clone in `~/.ssh/known_hosts` aufgenommen (TOFU);
   ab dem zweiten Clone gilt strikte Prüfung gegen den Erst-Eintrag.

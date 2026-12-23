@@ -2,12 +2,20 @@
 app_git_target_root: "{{ vm_owner_home }}"
 app_git_user_name: ""
 app_git_user_email: ""
+# git-credential-libsecret (RHEL AppStream) stores HTTPS credentials such as
+# GitLab personal access tokens encrypted in gnome-keyring (app_keyring),
+# unlocked with the login password via PAM. Users enter a token once on the
+# first HTTPS clone/push; nothing goes into the repo or the inventory.
+app_git_packages:
+  - git
+  - git-credential-libsecret
+  - openssh-clients
 app_git_global_config:
   init.defaultBranch: main
   pull.rebase: "false"
   fetch.prune: "true"
   core.editor: vim
-  credential.helper: "cache --timeout=14400"
+  credential.helper: libsecret
 # Repositories to clone at first user login. Each entry needs `repo` (SSH URL)
 # and `target` (absolute path under app_git_target_root). Put targets under
 # {{ app_workspace_root }}/git/ so they show up in ~/work/git/<name> — VS Code
