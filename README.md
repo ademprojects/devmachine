@@ -16,7 +16,7 @@ Ansible-Setup für eine RHEL-9.6-Entwicklermaschine mit:
 - Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `~/work/git`)
 - Java-Entwicklungspaketen über ein Nexus-Repository
 - Nexus-Konfiguration für `npm` und `pyenv`/`pip`
-- Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → Upstream-Proxy)
+- Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → interner bzw. externer Proxy je Domain)
 - OpenVox-Agent (Puppet-kompatibel) + `jig`, RPMs aus `roles/app_openvox_agent/files/`
 - Cronjobs per Inventory-Liste (`common_cron`)
 - RPM-Build-Toolchain (`rpmbuild`, `rpmdevtools`, `rpmlint`, …) + `~/rpmbuild`-Baum (`app_rpmbuild`)
@@ -108,6 +108,31 @@ Lädt Postman, Nextcloud, KeePassXC, pyenv/CPython, nvm/Node, Go, Maven, das VS 
 RPMs für OpenVox-Agent und jig in die jeweiligen `roles/<rolle>/files/`. Pattern: das Skript holt
 die Quelle, du committest die Datei (oder lässt sie .gitignored), die Rolle installiert
 beim nächsten Playbook-Lauf.
+
+### Versionen zentral pflegen (`versions.json`)
+
+Alle gebündelten Versionen stehen **einmal** in `inventory/group_vars/all/versions.json`
+(Variable `devmachine_versions`). Die Download-Skripte lesen die Datei über `tools/versions.sh`
+(python3), Ansible lädt sie als `group_vars` für alle Hosts, und die Rollen-Defaults verweisen
+darauf (z.B. `app_nvm_node_versions: "{{ devmachine_versions.node.versions }}"`).
+
+| Schlüssel | Verwendet von |
+|---|---|
+| `python.versions` / `python.default` | `app_pyenv_python_versions` / `app_pyenv_python_default` |
+| `node.versions` / `node.default` | `app_nvm_node_versions` / `app_nvm_node_default` |
+| `maven.versions` / `maven.default` | `app_maven_versions` / `app_maven_default_version` |
+| `openvox_agent` | `app_openvox_agent_version` |
+| `jig` | Dateiname in `app_openvox_agent_extra_rpms` |
+| `go`, `vscode`, `nextcloud`, `keepassxc`, `pyenv`, `nvm` | nur Download; die Rollen erkennen die Datei per Auto-Discovery |
+| `intellij_build` | `tools/download-ide-plugins.sh` (kompatible Plugin-Versionen) |
+
+`"latest"` heißt: neuestes Release zum Zeitpunkt des Downloads (bei `vscode` die aktuelle
+Stable). Ablauf bei einem Versionswechsel: Wert in `versions.json` ändern →
+`tools/download-tools.sh` laufen lassen → Playbook. Ein einmaliges Überschreiben per
+Umgebungsvariable (`GO_VERSION=…`, `NODE_VERSIONS="…"` usw.) geht weiterhin, dann melden die
+Rollen aber fehlende Dateien, solange `versions.json` nicht mitgezogen wird. Einzelne Hosts
+können die Rollenvariablen (z.B. `app_nvm_node_default`) in `host_vars` überschreiben — die
+Dateien müssen dafür gebündelt sein.
 
 ## Konfiguration
 
@@ -258,10 +283,10 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
   Die Rolle macht Auto-Discovery per glob `pyenv-*.tar.gz` und failt klar wenn 0 oder >1 Files
   da sind (gleiches Pattern wie Postman/Nextcloud/KeePassXC).
 - `app_pyenv_python_versions` — Liste der zu installierenden Python-Versionen
-  (Default `["3.14.5", "3.12.13"]`). Jedes `Python-<ver>.tar.xz` muss in `files/` liegen
+  (Default aus `versions.json`: `python.versions`). Jedes `Python-<ver>.tar.xz` muss in `files/` liegen
   (download-tools.sh holt das); die Rolle assertet das vor dem Build und legt die Tarballs
   in `${PYENV_ROOT}/cache/` ab, damit `pyenv install` keine Netzwerk-Fetches macht.
-- `app_pyenv_python_default` — welche der Versionen `pyenv global` setzt (Default `3.14.5`).
+- `app_pyenv_python_default` — welche der Versionen `pyenv global` setzt (Default `python.default`).
 - `app_pyenv_python_build_mirror_url` — Fallback-Mirror für `pyenv install` falls Cache miss
   (default zeigt auf Nexus, wird aber nicht erreicht solange der Cache vorgeladen ist).
 - `app_pyenv_pip_index_url` — pip-Index für `~vm_owner/.pip/pip.conf` (Default = `devmachine_pip_index_url`).
@@ -280,26 +305,27 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 
 `app_maven`-Rolle:
 
-- `app_maven_version` — Maven-Version (Default `3.9.16`).
-- `app_maven_archive_url` — Nexus-Pfad zum Maven-Tarball (Default leitet sich aus `app_maven_version` ab).
-- `app_maven_install_base` — Basis für die Extraktion (Default `/opt`; resultiert in `/opt/apache-maven-X.Y.Z`).
+- `app_maven_versions` / `app_maven_default_version` — gebündelte Maven-Versionen und die aktive
+  (Default aus `versions.json`: `maven.versions` / `maven.default`). Tarballs holt `download-tools.sh`.
+- `app_maven_install_base` — Basis für die Extraktion (Default `~/apps/maven`, je Version ein Verzeichnis
+  plus `current`-Symlink).
 - `app_maven_symlink` — Symlink zum `mvn`-Launcher (Default `/usr/local/bin/mvn`).
 - `app_maven_profile_path` — Pfad zum Profile-Snippet (setzt `M2_HOME`, `MAVEN_HOME`, `PATH`).
 - `app_maven_nexus_repository` — URL des Maven-Repositories in Nexus (`<mirror>` in `settings.xml`).
-- `app_maven_proxy_host` / `app_maven_proxy_port` — Proxy-Daten für die `<proxies>`-Sektion.
+- `app_maven_proxy_host` / `app_maven_proxy_port` — Proxy-Daten für die `<proxies>`-Sektion (Default lokaler Privoxy, `proxy_local_host`/`proxy_local_port`).
 - `app_maven_non_proxy_hosts` — Pipe-getrennte Liste der vom Proxy ausgenommenen Hosts. Default:
   abgeleitet aus `common_nexus_no_proxy` (`.firma.intern` → `*.firma.intern`).
 
 `app_nvm`-Rolle:
 
 - nvm-Tarball + Node-Binaries werden auf dem Controller per `tools/download-tools.sh` aus
-  GitHub bzw. nodejs.org gezogen und landen in `roles/app_nvm/files/` als `nvm-<ver>.tar.gz`,
-  `node-<ver>-linux-x64.tar.xz` und `node-<ver>-SHASUMS256.txt`. Die Rolle macht Auto-Discovery
+  GitHub bzw. nodejs.org gezogen und landen in `roles/app_nvm/files/` als `nvm-<ver>.tar.gz`
+  und `node-<ver>-linux-x64.tar.xz`. Die Rolle macht Auto-Discovery
   per glob.
 - `app_nvm_node_versions` — Liste der zu installierenden Node-Versionen
-  (Default `[v24.15.0, v22.22.3]`, beide LTS). Jeder Eintrag muss als Binary + SHASUMS in
+  (Default aus `versions.json`: `node.versions`). Jeder Eintrag muss als Binary in
   `files/` liegen.
-- `app_nvm_node_default` — welche der Versionen `nvm alias default` setzt (Default `v24.15.0`).
+- `app_nvm_node_default` — welche der Versionen `nvm alias default` setzt (Default `node.default`).
 - `app_nvm_nodejs_mirror_url` — optionaler `NVM_NODEJS_ORG_MIRROR` für manuelles `nvm install`
   auf der Maschine (die Rolle selbst ruft `nvm install` nicht auf). Default leer = nvm-Default
   `nodejs.org` über den Proxy. Für Nexus z.B. `"{{ nexus_url }}/nodejs-dist"` (Raw-Proxy-Repo
@@ -313,10 +339,16 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - Installiert `privoxy` aus EPEL (wie `app_cli`; DNF muss EPEL bzw. einen Mirror auflösen).
 - Schreibt `/etc/privoxy/config` komplett aus einem Template und prüft es vor dem Ersetzen mit
   `privoxy --config-test`. Die Action-/Filter-Dateien des RPMs bleiben unverändert.
-- `app_privoxy_listen_address` (Default `127.0.0.1:8118`). Andere Adressen brauchen zusätzlich
-  einen Port in `common_dev_firewall_tcp_ports`.
-- `app_privoxy_forward_proxy` (Default `{{ proxy_fqdn }}:{{ proxy_port }}`) — Upstream für alle
-  Requests; leer = direkt.
+- Läuft im Playbook direkt nach `common_packages`, damit alle späteren Rollen über
+  `proxy_url` (= Privoxy) ins Netz kommen; Config-Änderungen werden sofort angewendet
+  (`flush_handlers`).
+- `app_privoxy_listen_address` (Default `{{ proxy_local_host }}:{{ proxy_local_port }}`). Andere
+  Adressen brauchen zusätzlich einen Port in `common_dev_firewall_tcp_ports`.
+- `app_privoxy_forward_proxy` (Default `{{ proxy_intern_host }}:{{ proxy_intern_port }}`) —
+  `forward /`, Upstream für alle Requests ohne eigene Regel; leer = direkt.
+- `app_privoxy_forward_rules` (Default `[]`) — Liste von `{pattern, proxy}` für einzelne Domains,
+  z.B. `.jetbrains.com` über den externen Proxy; `proxy: "."` = direkt. Privoxy nimmt die
+  **letzte** passende `forward`-Zeile, deshalb stehen die Regeln nach `forward /`.
 - `app_privoxy_direct_domains` (Default `[]`) — Domains am Upstream vorbei, z.B. `.firma.intern`.
   Loopback geht immer direkt.
 - `app_privoxy_filtering_enabled` (Default `false`) — Werbe-/Tracker-Filter von Privoxy.
@@ -325,14 +357,13 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 `app_openvox_agent`-Rolle:
 
 - Installiert `openvox-agent-<version>.el9.x86_64.rpm` aus `roles/app_openvox_agent/files/`
-  (per `tools/download-tools.sh` von `yum.voxpupuli.org`; Version dort über
-  `OPENVOX_AGENT_VERSION`).
-- `app_openvox_agent_version` (Default `8.34.0-1`) — muss zur heruntergeladenen Datei passen.
+  (per `tools/download-tools.sh` von `yum.voxpupuli.org`).
+- `app_openvox_agent_version` (Default aus `versions.json`: `openvox_agent`).
 - `app_openvox_agent_sha256` — optionales Checksum-Pinning.
 - `app_openvox_agent_extra_rpms` — weitere RPMs aus `roles/app_openvox_agent/files/`, die mit dem
-  Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_2.5.1_linux_amd64.rpm`.
-  `download-tools.sh` holt jig aus den GitHub-Releases von `voxpupuli/jig` (Version über
-  `JIG_VERSION`, Default `2.5.1`) und prüft es gegen die `sha256sums.txt` des Releases.
+  Agent installiert werden (Liste von `{file, sha256}`). Default: `jig_<jig>_linux_amd64.rpm` mit
+  `jig` aus `versions.json`. `download-tools.sh` holt jig aus den GitHub-Releases von
+  `voxpupuli/jig` und prüft es gegen die `sha256sums.txt` des Releases.
 - `app_openvox_agent_server` (Default `""`) — Puppet-Server. **Leer = Dienst `puppet` bleibt
   gestoppt und deaktiviert**, damit ein frischer Host keinen Cert-Request an einen unbekannten
   Server schickt.
@@ -384,8 +415,18 @@ common_cron_jobs:
 `common_nexus`-Rolle (Foundation — alle anderen Rollen referenzieren die Variablen):
 
 - `devmachine_nexus_fqdn` / `devmachine_nexus_scheme` / `devmachine_nexus_repository_path` — Nexus-Endpoint.
-- `proxy_fqdn` / `proxy_port` / `devmachine_proxy_scheme` — HTTP-Proxy.
-- `nexus_url`, `proxy_url` — aus obigen abgeleitet.
+- Drei Proxies, je `*_host` / `*_port`, daraus `proxy_intern_url`, `proxy_extern_url`,
+  `proxy_local_url` (Schema `devmachine_proxy_scheme`, lokal immer `http`):
+
+  | Proxy | Default | Wer nutzt ihn |
+  |---|---|---|
+  | `proxy_intern_*` | `intern.example.com:3128` | dnf (`dnf.conf`), podman (Pulls + Container-Env), SSH-ProxyCommand aus `app_keyring`, Privoxy `forward /` |
+  | `proxy_extern_*` | `extern.example.com:3128` | nur über Privoxy-Regeln (`app_privoxy_forward_rules`, z.B. `.jetbrains.com`) |
+  | `proxy_local_*` | `127.0.0.1:8118` (Privoxy) | `proxy_url`: `/etc/profile.d` (`HTTP(S)_PROXY`), VS Code, Maven, pyenv |
+
+  dnf und podman gehen bewusst direkt zum internen Proxy: dnf installiert Privoxy erst, und
+  in einem Container zeigt `127.0.0.1` auf den Container selbst.
+- `nexus_url`, `proxy_url` — abgeleitet; `proxy_url` = `proxy_local_url`.
 - `devmachine_dnf_repo_*` — Konfiguration des Nexus-DNF-Repos (Name, URL, GPG).
 - `devmachine_npm_registry_url`, `devmachine_pip_index_url`, `devmachine_pyenv_mirror_url` — Mirror-URLs.
 - `common_nexus_profile_path` (Default `/etc/profile.d/devmachine-nexus.sh`), `common_nexus_no_proxy`
@@ -396,7 +437,7 @@ common_cron_jobs:
 - `common_packages_dnf_config_path` (Default `/etc/dnf/dnf.conf`) — die Datei, die dnf auf RHEL 9
   liest; `/etc/yum.conf` ist nur ein Symlink darauf. Eine von älteren Rollenversionen geschriebene
   `/etc/dnf.conf` (wird von dnf nie gelesen) entfernt die Rolle.
-- `common_packages_proxy_url` (Default `{{ proxy_url }}`) — wird als `proxy=` in dnf.conf eingetragen.
+- `common_packages_proxy_url` (Default `{{ proxy_intern_url }}`) — wird als `proxy=` in dnf.conf eingetragen.
 - `common_packages_gpgcheck`, `common_packages_installonly_limit`, `common_packages_clean_requirements_on_remove`,
   `common_packages_keepcache`, `common_packages_best`, `common_packages_skip_if_unavailable` — dnf-Optionen.
 - `common_packages_full_update_enabled` (Default `false`) — wenn `true`, läuft `dnf update *`
@@ -554,7 +595,7 @@ Hinweise:
   Klartext auf der Platte.
 - Noch nicht auf einer RHEL-9.6-Maschine unter xrdp/XFCE durchgetestet — beim ersten Host prüfen.
 
-Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
+Empfohlen: nur `devmachine_nexus_fqdn` und die `proxy_*_host`/`proxy_*_port` setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.
 
 Passwordless sudo für `vm_owner[0]` ist **disabled by default**; setze `common_sudo_nopasswd: true`

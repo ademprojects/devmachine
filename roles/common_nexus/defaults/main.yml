@@ -4,12 +4,25 @@ devmachine_nexus_scheme: https
 devmachine_nexus_fqdn: nexus.example.com
 devmachine_nexus_repository_path: /repository
 devmachine_proxy_scheme: http
-proxy_fqdn: proxy.example.com
-proxy_port: 3128
+# Three proxies:
+#   intern — corporate proxy for everything by default (also dnf + podman)
+#   extern — second upstream for selected domains (routed by Privoxy rules)
+#   local  — Privoxy on the devmachine; user tools talk to it and Privoxy
+#            forwards to intern/extern/direct (see roles/app_privoxy)
+proxy_intern_host: intern.example.com
+proxy_intern_port: 3128
+proxy_extern_host: extern.example.com
+proxy_extern_port: 3128
+proxy_local_host: 127.0.0.1
+proxy_local_port: 8118
 
 # Derived endpoint URLs
 nexus_url: "{{ devmachine_nexus_scheme }}://{{ devmachine_nexus_fqdn }}{{ devmachine_nexus_repository_path }}"
-proxy_url: "{{ devmachine_proxy_scheme }}://{{ proxy_fqdn }}:{{ proxy_port }}"
+proxy_intern_url: "{{ devmachine_proxy_scheme }}://{{ proxy_intern_host }}:{{ proxy_intern_port }}"
+proxy_extern_url: "{{ devmachine_proxy_scheme }}://{{ proxy_extern_host }}:{{ proxy_extern_port }}"
+proxy_local_url: "http://{{ proxy_local_host }}:{{ proxy_local_port }}"
+# Proxy for user tools (profile.d env, VS Code, Maven, pyenv): the local Privoxy.
+proxy_url: "{{ proxy_local_url }}"
 
 # Nexus-backed DNF repository
 devmachine_dnf_repo_name: nexus-rhel9-baseos

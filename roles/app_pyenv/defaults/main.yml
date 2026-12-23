@@ -10,12 +10,11 @@ app_pyenv_install_subdir: .pyenv
 app_pyenv_install_dir: "{{ vm_owner_home }}/{{ app_pyenv_install_subdir }}"
 app_pyenv_python_build_mirror_url: "{{ nexus_url }}/pyenv-mirror/"
 app_pyenv_profile_path: /etc/profile.d/app-pyenv.sh
-# Keep in sync with PYTHON_VERSIONS in tools/download-tools.sh.
-app_pyenv_python_versions:
-  - "3.14.5"   # current
-  - "3.12.13"  # previous stable
+# Versions come from inventory/group_vars/all/versions.json (python.*), the
+# same file tools/download-tools.sh reads — maintain them only there.
+app_pyenv_python_versions: "{{ devmachine_versions.python.versions }}"
 # Which of the installed versions becomes `pyenv global`.
-app_pyenv_python_default: "3.14.5"
+app_pyenv_python_default: "{{ devmachine_versions.python.default }}"
 app_pyenv_proxy_url: "{{ proxy_url }}"
 app_pyenv_pip_index_url: "{{ devmachine_pip_index_url }}"
 app_pyenv_build_dependencies:

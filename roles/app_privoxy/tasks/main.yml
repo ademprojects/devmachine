@@ -23,3 +23,8 @@
     name: "{{ app_privoxy_service }}"
     enabled: true
     state: started
+
+# Later roles (pyenv build, …) already go through proxy_local_url, so a
+# changed config must be live now, not at the end of the play.
+- name: Apply Privoxy config changes before later roles use it
+  ansible.builtin.meta: flush_handlers

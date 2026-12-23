@@ -105,7 +105,8 @@
       - ('node-' ~ item ~ '-linux-x64.tar.xz') in app_nvm_node_tarball_files
     fail_msg: >-
       node-{{ item }}-linux-x64.tar.xz not in roles/app_nvm/files/.
-      Run `NODE_VERSIONS="{{ app_nvm_node_versions | join(' ') }}" tools/download-tools.sh`
+      Add the version to inventory/group_vars/all/versions.json (node.versions) and run
+      `tools/download-tools.sh`
       on the controller. Bundled versions:
       {{ app_nvm_node_tarball_files | join(', ') | default('none', true) }}.
   loop: "{{ app_nvm_node_versions }}"

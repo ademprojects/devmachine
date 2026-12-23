@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "Single source of truth for bundled tool versions.",
+    "Read by tools/download-tools.sh and tools/download-ide-plugins.sh (via python3)",
+    "and loaded by Ansible as group_vars for all hosts; role defaults reference",
+    "devmachine_versions.*. After a change: re-run the download scripts.",
+    "\"latest\" = newest GitHub release at download time (role auto-discovers the file)."
+  ],
+  "devmachine_versions": {
+    "nextcloud": "latest",
+    "keepassxc": "latest",
+    "vscode": "latest",
+    "intellij_build": "IU-261.24374.151",
+    "pyenv": "latest",
+    "python": {
+      "versions": ["3.14.5", "3.12.13"],
+      "default": "3.14.5"
+    },
+    "nvm": "latest",
+    "node": {
+      "versions": ["v24.15.0", "v22.22.3"],
+      "default": "v24.15.0"
+    },
+    "go": "1.26.3",
+    "maven": {
+      "versions": ["3.9.16", "3.9.12"],
+      "default": "3.9.16"
+    },
+    "openvox_agent": "8.34.0-1",
+    "jig": "2.5.1"
+  }
+}

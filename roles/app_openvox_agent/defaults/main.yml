@@ -1,8 +1,8 @@
 ---
 # OpenVox agent (community Puppet fork). The RPM is fetched on the controller
-# by tools/download-tools.sh (OPENVOX_AGENT_VERSION) and lands in
-# roles/app_openvox_agent/files/. Keep both versions in sync.
-app_openvox_agent_version: "8.34.0-1"
+# by tools/download-tools.sh and lands in roles/app_openvox_agent/files/.
+# Version: openvox_agent in inventory/group_vars/all/versions.json.
+app_openvox_agent_version: "{{ devmachine_versions.openvox_agent }}"
 app_openvox_agent_rpm: "openvox-agent-{{ app_openvox_agent_version }}.el9.x86_64.rpm"
 app_openvox_agent_sha256: ""
 app_openvox_agent_package_dir: "{{ vm_owner_home }}/apps/packages"
@@ -10,9 +10,9 @@ app_openvox_agent_package_dir: "{{ vm_owner_home }}/apps/packages"
 # Additional RPMs installed alongside the agent, also from
 # roles/app_openvox_agent/files/. `sha256` is optional (empty = no pinning).
 # jig (Vox Pupuli / voxbox tooling) is fetched by tools/download-tools.sh
-# from github.com/voxpupuli/jig releases (JIG_VERSION, keep in sync).
+# from github.com/voxpupuli/jig releases (jig in versions.json).
 app_openvox_agent_extra_rpms:
-  - file: jig_2.5.1_linux_amd64.rpm
+  - file: "jig_{{ devmachine_versions.jig }}_linux_amd64.rpm"
     sha256: ""
 
 app_openvox_agent_conf_path: /etc/puppetlabs/puppet/puppet.conf

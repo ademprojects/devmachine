@@ -104,8 +104,8 @@
 #       port: 443
 - name: Add ProxyCommand entries to ~/.ssh/config for hosts behind HTTPS proxy
   vars:
-    ph: "{{ item.proxy_host | default(proxy_fqdn) }}"
-    pp: "{{ item.proxy_port | default(proxy_port) }}"
+    ph: "{{ item.proxy_host | default(proxy_intern_host) }}"
+    pp: "{{ item.proxy_port | default(proxy_intern_port) }}"
   ansible.builtin.blockinfile:
     path: "{{ vm_owner_home }}/.ssh/config"
     create: true

@@ -2,6 +2,11 @@
 # Download standalone developer tool tarballs / AppImages / RPMs that are not
 # mirrored in Nexus and drop them into the matching role's files/ directory.
 #
+# Versions come from inventory/group_vars/all/versions.json (single source of
+# truth, also read by the role defaults). Env vars below still override for a
+# one-off run, but the roles then fail their "bundled version" asserts unless
+# versions.json is changed too.
+#
 # Usage:
 #   bash tools/download-tools.sh
 
@@ -9,6 +14,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=tools/versions.sh
+. "$SCRIPT_DIR/versions.sh"
 
 POSTMAN_DIR="$REPO_ROOT/roles/app_postman/files"
 NEXTCLOUD_DIR="$REPO_ROOT/roles/app_nextcloud/files"
@@ -85,7 +92,12 @@ assert_nonempty "$postman_saved" "Postman"
 echo ">>> Cleaning previous Nextcloud files in $NEXTCLOUD_DIR"
 cleanup_dir "$NEXTCLOUD_DIR"
 
-NC_TAG="$(github_latest_tag nextcloud-releases/desktop)" || exit 1
+NC_VER="${NEXTCLOUD_VERSION:-$(version_of nextcloud)}"
+if [[ "$NC_VER" == latest ]]; then
+  NC_TAG="$(github_latest_tag nextcloud-releases/desktop)" || exit 1
+else
+  NC_TAG="v${NC_VER}"
+fi
 NC_VER="${NC_TAG#v}"
 NC_FILE="Nextcloud-${NC_VER}-x86_64.AppImage"
 echo ">>> Downloading Nextcloud ${NC_VER}"
@@ -99,7 +111,13 @@ assert_nonempty "$NEXTCLOUD_DIR/$NC_FILE" "Nextcloud $NC_VER"
 echo ">>> Cleaning previous KeePassXC files in $KEEPASSXC_DIR"
 cleanup_dir "$KEEPASSXC_DIR"
 
-KPXC_TAG="$(github_latest_tag keepassxreboot/keepassxc)" || exit 1
+# KeePassXC tags carry no "v" prefix.
+KPXC_VER="${KEEPASSXC_VERSION:-$(version_of keepassxc)}"
+if [[ "$KPXC_VER" == latest ]]; then
+  KPXC_TAG="$(github_latest_tag keepassxreboot/keepassxc)" || exit 1
+else
+  KPXC_TAG="${KPXC_VER}"
+fi
 KPXC_VER="${KPXC_TAG#v}"
 KPXC_FILE="KeePassXC-${KPXC_VER}-x86_64.AppImage"
 echo ">>> Downloading KeePassXC ${KPXC_VER}"
@@ -117,13 +135,18 @@ assert_nonempty "$KEEPASSXC_DIR/$KPXC_FILE" "KeePassXC $KPXC_VER"
 # PYTHON_BUILD_MIRROR_URL (defaults to a Nexus raw repo that may not exist).
 # We instead pre-fetch Python-<ver>.tar.xz from python.org here and the role
 # drops it into $PYENV_ROOT/cache/ — python-build then uses the cache and
-# never tries to reach the mirror. Override PYTHON_VERSION env var to bundle
-# a different release (must match app_pyenv_python_version at Ansible time).
+# never tries to reach the mirror. Bundled releases: python.versions in
+# versions.json.
 
 echo ">>> Cleaning previous pyenv files in $PYENV_DIR"
 cleanup_dir "$PYENV_DIR"
 
-PYENV_TAG="$(github_latest_tag pyenv/pyenv)" || exit 1
+PYENV_VER="${PYENV_VERSION:-$(version_of pyenv)}"
+if [[ "$PYENV_VER" == latest ]]; then
+  PYENV_TAG="$(github_latest_tag pyenv/pyenv)" || exit 1
+else
+  PYENV_TAG="v${PYENV_VER}"
+fi
 PYENV_VER="${PYENV_TAG#v}"
 PYENV_FILE="pyenv-${PYENV_VER}.tar.gz"
 echo ">>> Downloading pyenv ${PYENV_VER}"
@@ -132,9 +155,9 @@ curl "${curl_opts[@]}" \
   "https://github.com/pyenv/pyenv/archive/refs/tags/${PYENV_TAG}.tar.gz"
 assert_nonempty "$PYENV_DIR/$PYENV_FILE" "pyenv $PYENV_VER"
 
-# Bundle every CPython line the devmachine ships. Override via env:
-# `PYTHON_VERSIONS="3.14.5 3.12.13" tools/download-tools.sh`
-read -ra PYTHON_VERSIONS <<< "${PYTHON_VERSIONS:-3.14.5 3.12.13}"
+# Bundle every CPython line the devmachine ships (python.versions).
+_versions="${PYTHON_VERSIONS:-$(version_of python.versions)}"
+read -ra PYTHON_VERSIONS <<< "$_versions"
 for pyver in "${PYTHON_VERSIONS[@]}"; do
   py_file="Python-${pyver}.tar.xz"
   echo ">>> Downloading CPython ${pyver} source tarball"
@@ -148,13 +171,17 @@ done
 # nvm is a shell tool — not on the npm registry, not on PyPI. The role uses
 # Auto-Discovery and serves the Node binaries via a local file:// mirror,
 # so neither the Nexus raw repo for nvm nor the Nexus nodejs-dist mirror is
-# required at provisioning time. Keep NODE_VERSIONS in sync with
-# app_nvm_node_versions in roles/app_nvm/defaults/main.yml.
+# required at provisioning time. Versions: nvm / node.versions in versions.json.
 
 echo ">>> Cleaning previous nvm files in $NVM_DIR"
 cleanup_dir "$NVM_DIR"
 
-NVM_TAG="$(github_latest_tag nvm-sh/nvm)" || exit 1
+NVM_VER="${NVM_VERSION:-$(version_of nvm)}"
+if [[ "$NVM_VER" == latest ]]; then
+  NVM_TAG="$(github_latest_tag nvm-sh/nvm)" || exit 1
+else
+  NVM_TAG="v${NVM_VER}"
+fi
 NVM_VER="${NVM_TAG#v}"
 NVM_FILE="nvm-${NVM_VER}.tar.gz"
 echo ">>> Downloading nvm ${NVM_VER}"
@@ -163,12 +190,12 @@ curl "${curl_opts[@]}" \
   "https://github.com/nvm-sh/nvm/archive/refs/tags/${NVM_TAG}.tar.gz"
 assert_nonempty "$NVM_DIR/$NVM_FILE" "nvm $NVM_VER"
 
-# Bundle every LTS line the devmachine ships. Override via env:
-# `NODE_VERSIONS="v24.15.0 v22.22.3" tools/download-tools.sh`
+# Bundle every LTS line the devmachine ships (node.versions).
 # SHASUMS256.txt is not fetched — the role generates a one-line checksum file
 # from the bundled tarball at provisioning time. Keeps the bundle smaller and
 # avoids depending on nodejs.org being reachable for the SHASUMS file.
-read -ra NODE_VERSIONS <<< "${NODE_VERSIONS:-v24.15.0 v22.22.3}"
+_versions="${NODE_VERSIONS:-$(version_of node.versions)}"
+read -ra NODE_VERSIONS <<< "$_versions"
 for ver in "${NODE_VERSIONS[@]}"; do
   node_file="node-${ver}-linux-x64.tar.xz"
   echo ">>> Downloading Node ${ver} binary"
@@ -179,15 +206,13 @@ for ver in "${NODE_VERSIONS[@]}"; do
 done
 
 # ---- Go toolchain ---------------------------------------------------------
-# Pre-built Linux/amd64 tarball from go.dev. Override via env:
-# `GO_VERSION=1.25.10 tools/download-tools.sh`. Keep in sync with the
-# bundled version the role auto-discovers (no separate version var in
-# defaults — derived from the tarball filename).
+# Pre-built Linux/amd64 tarball from go.dev (go in versions.json). The role
+# auto-discovers the bundled tarball and derives the version from its name.
 
 echo ">>> Cleaning previous Go files in $GO_DIR"
 cleanup_dir "$GO_DIR"
 
-GO_VERSION="${GO_VERSION:-1.26.3}"
+GO_VERSION="${GO_VERSION:-$(version_of go)}"
 GO_FILE="go${GO_VERSION}.linux-amd64.tar.gz"
 echo ">>> Downloading Go ${GO_VERSION}"
 curl "${curl_opts[@]}" \
@@ -197,14 +222,13 @@ assert_nonempty "$GO_DIR/$GO_FILE" "Go ${GO_VERSION}"
 
 # ---- Maven ---------------------------------------------------------------
 # Multi-version bundle from Apache archive (works for both current and older
-# releases). Override via env:
-# `MAVEN_VERSIONS="3.9.16 3.9.12" tools/download-tools.sh`. Keep in sync with
-# app_maven_versions in roles/app_maven/defaults/main.yml.
+# releases). Versions: maven.versions in versions.json.
 
 echo ">>> Cleaning previous Maven files in $MAVEN_DIR"
 cleanup_dir "$MAVEN_DIR"
 
-read -ra MAVEN_VERSIONS <<< "${MAVEN_VERSIONS:-3.9.16 3.9.12}"
+_versions="${MAVEN_VERSIONS:-$(version_of maven.versions)}"
+read -ra MAVEN_VERSIONS <<< "$_versions"
 for ver in "${MAVEN_VERSIONS[@]}"; do
   mvn_file="apache-maven-${ver}-bin.tar.gz"
   echo ">>> Downloading Maven ${ver}"
@@ -215,13 +239,13 @@ for ver in "${MAVEN_VERSIONS[@]}"; do
 done
 
 # ---- VS Code Linux RPM ----------------------------------------------------
-# Override with VSCODE_VERSION=<version> for a specific build, otherwise
-# latest stable from update.code.visualstudio.com.
+# vscode in versions.json: a specific build (e.g. 1.107.1) or "latest" stable
+# from update.code.visualstudio.com.
 
 echo ">>> Cleaning previous VS Code files in $VSCODE_DIR"
 cleanup_dir "$VSCODE_DIR"
 
-VSCODE_VERSION="${VSCODE_VERSION:-latest}"
+VSCODE_VERSION="${VSCODE_VERSION:-$(version_of vscode)}"
 
 echo ">>> Downloading VS Code ${VSCODE_VERSION} Linux RPM"
 (cd "$VSCODE_DIR" && curl "${curl_opts[@]}" --remote-header-name --remote-name \
@@ -230,10 +254,9 @@ vscode_rpm=$(newest_in "$VSCODE_DIR")
 assert_nonempty "$vscode_rpm" "VS Code ${VSCODE_VERSION} RPM"
 
 # ---- OpenVox agent RPM ----------------------------------------------------
-# Keep OPENVOX_AGENT_VERSION in sync with app_openvox_agent_version in
-# roles/app_openvox_agent/defaults/main.yml.
+# openvox_agent in versions.json (also used by app_openvox_agent_version).
 
-OPENVOX_AGENT_VERSION="${OPENVOX_AGENT_VERSION:-8.34.0-1}"
+OPENVOX_AGENT_VERSION="${OPENVOX_AGENT_VERSION:-$(version_of openvox_agent)}"
 OPENVOX_MAJOR="${OPENVOX_AGENT_VERSION%%.*}"
 openvox_rpm="openvox-agent-${OPENVOX_AGENT_VERSION}.el9.x86_64.rpm"
 
@@ -247,10 +270,9 @@ assert_nonempty "$OPENVOX_DIR/$openvox_rpm" "OpenVox agent ${OPENVOX_AGENT_VERSI
 
 # ---- jig (Vox Pupuli, part of the voxbox Puppet tooling) -------------------
 # GitHub release of voxpupuli/jig; verified against the release's
-# sha256sums.txt. Keep JIG_VERSION in sync with the jig entry in
-# app_openvox_agent_extra_rpms (roles/app_openvox_agent/defaults/main.yml).
+# sha256sums.txt. jig in versions.json (also used by app_openvox_agent_extra_rpms).
 
-JIG_VERSION="${JIG_VERSION:-2.5.1}"
+JIG_VERSION="${JIG_VERSION:-$(version_of jig)}"
 jig_rpm="jig_${JIG_VERSION}_linux_amd64.rpm"
 jig_base="https://github.com/voxpupuli/jig/releases/download/v${JIG_VERSION}"
 

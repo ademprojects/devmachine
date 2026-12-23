@@ -32,6 +32,9 @@ forward / {{ app_privoxy_forward_proxy }}
 {% else %}
 forward / .
 {% endif %}
+{% for rule in app_privoxy_forward_rules %}
+forward {{ rule.pattern }} {{ rule.proxy }}
+{% endfor %}
 forward localhost .
 forward 127.*.*.*/ .
 {% for domain in app_privoxy_direct_domains %}

@@ -4,11 +4,10 @@
 # The role auto-discovers them, extracts each into a versioned dir, and
 # points a "current" symlink at the active default version.
 #
-# Keep app_maven_versions in sync with MAVEN_VERSIONS in download-tools.sh.
-app_maven_versions:
-  - "3.9.16"
-  - "3.9.12"
-app_maven_default_version: "3.9.16"
+# Versions come from inventory/group_vars/all/versions.json (maven.*), the
+# same file tools/download-tools.sh reads — maintain them only there.
+app_maven_versions: "{{ devmachine_versions.maven.versions }}"
+app_maven_default_version: "{{ devmachine_versions.maven.default }}"
 
 app_maven_install_base: "{{ vm_owner_home }}/apps/maven"
 # /usr/local/bin/mvn -> {{ install_base }}/current/bin/mvn (active default).
@@ -18,8 +17,8 @@ app_maven_symlink: /usr/local/bin/mvn
 app_maven_profile_path: /etc/profile.d/app-maven.sh
 
 app_maven_nexus_repository: "{{ nexus_url }}/public/"
-app_maven_proxy_host: "{{ proxy_fqdn }}"
-app_maven_proxy_port: "{{ proxy_port }}"
+app_maven_proxy_host: "{{ proxy_local_host }}"
+app_maven_proxy_port: "{{ proxy_local_port }}"
 # Derived from common_nexus_no_proxy (comma list, ".domain" style) into Maven's
 # pipe-separated wildcard syntax: "localhost,.firma.intern" -> "localhost|*.firma.intern".
 app_maven_non_proxy_hosts: >-

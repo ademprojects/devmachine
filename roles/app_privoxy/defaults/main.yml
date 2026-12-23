@@ -1,7 +1,7 @@
 ---
 # Privoxy as a local forwarding proxy: apps on the devmachine talk to
-# 127.0.0.1:8118, Privoxy chains to the upstream corporate proxy and sends
-# selected domains direct. Package comes from EPEL (like mosh/ripgrep in
+# proxy_local_url (127.0.0.1:8118), Privoxy forwards by domain to the intern
+# proxy (default), the extern proxy (app_privoxy_forward_rules) or direct. Package comes from EPEL (like mosh/ripgrep in
 # app_cli) — the configured DNF repos must resolve it.
 app_privoxy_package: privoxy
 app_privoxy_service: privoxy
@@ -9,12 +9,19 @@ app_privoxy_config_path: /etc/privoxy/config
 
 # listen-address. Keep it on loopback unless other hosts should use it —
 # anything else also needs a firewall port in common_dev_firewall.
-app_privoxy_listen_address: "127.0.0.1:8118"
+app_privoxy_listen_address: "{{ proxy_local_host }}:{{ proxy_local_port }}"
 
-# Upstream proxy ("host:port") for every request not matched by
-# app_privoxy_direct_domains. Empty string = no upstream, Privoxy connects
-# directly.
-app_privoxy_forward_proxy: "{{ proxy_fqdn }}:{{ proxy_port }}"
+# Default upstream ("host:port") for every request not matched by a rule
+# below (`forward / …`). Empty string = no upstream, Privoxy connects directly.
+app_privoxy_forward_proxy: "{{ proxy_intern_host }}:{{ proxy_intern_port }}"
+
+# Per-domain upstreams, e.g. JetBrains via the extern proxy:
+#   app_privoxy_forward_rules:
+#     - pattern: .jetbrains.com
+#       proxy: "{{ proxy_extern_host }}:{{ proxy_extern_port }}"
+# `proxy: "."` = direct. Privoxy uses the LAST matching forward line, so
+# these come after `forward /` and before app_privoxy_direct_domains.
+app_privoxy_forward_rules: []
 
 # Domains reached without the upstream proxy. Privoxy pattern syntax:
 # a leading dot matches all subdomains, e.g. ".firma.intern".
