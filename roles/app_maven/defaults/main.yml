@@ -17,8 +17,8 @@ app_maven_symlink: /usr/local/bin/mvn
 app_maven_profile_path: /etc/profile.d/app-maven.sh
 
 app_maven_nexus_repository: "{{ nexus_url }}/public/"
-app_maven_proxy_host: "{{ proxy_fqdn }}"
-app_maven_proxy_port: "{{ proxy_port }}"
+app_maven_proxy_host: "{{ proxy_local_host }}"
+app_maven_proxy_port: "{{ proxy_local_port }}"
 # Derived from common_nexus_no_proxy (comma list, ".domain" style) into Maven's
 # pipe-separated wildcard syntax: "localhost,.firma.intern" -> "localhost|*.firma.intern".
 app_maven_non_proxy_hosts: >-

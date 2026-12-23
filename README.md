@@ -16,7 +16,7 @@ Ansible-Setup für eine RHEL-9.6-Entwicklermaschine mit:
 - Git-Vorbereitung für `vm_owner[0]` (known_hosts, Identity, optionales Auto-Klonen unter `~/work/git`)
 - Java-Entwicklungspaketen über ein Nexus-Repository
 - Nexus-Konfiguration für `npm` und `pyenv`/`pip`
-- Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → Upstream-Proxy)
+- Privoxy als lokaler Forwarding-Proxy (`127.0.0.1:8118` → interner bzw. externer Proxy je Domain)
 - OpenVox-Agent (Puppet-kompatibel) + `jig`, RPMs aus `roles/app_openvox_agent/files/`
 - Cronjobs per Inventory-Liste (`common_cron`)
 - RPM-Build-Toolchain (`rpmbuild`, `rpmdevtools`, `rpmlint`, …) + `~/rpmbuild`-Baum (`app_rpmbuild`)
@@ -312,7 +312,7 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - `app_maven_symlink` — Symlink zum `mvn`-Launcher (Default `/usr/local/bin/mvn`).
 - `app_maven_profile_path` — Pfad zum Profile-Snippet (setzt `M2_HOME`, `MAVEN_HOME`, `PATH`).
 - `app_maven_nexus_repository` — URL des Maven-Repositories in Nexus (`<mirror>` in `settings.xml`).
-- `app_maven_proxy_host` / `app_maven_proxy_port` — Proxy-Daten für die `<proxies>`-Sektion.
+- `app_maven_proxy_host` / `app_maven_proxy_port` — Proxy-Daten für die `<proxies>`-Sektion (Default lokaler Privoxy, `proxy_local_host`/`proxy_local_port`).
 - `app_maven_non_proxy_hosts` — Pipe-getrennte Liste der vom Proxy ausgenommenen Hosts. Default:
   abgeleitet aus `common_nexus_no_proxy` (`.firma.intern` → `*.firma.intern`).
 
@@ -339,10 +339,16 @@ Standardwerte stehen in den jeweiligen `roles/<rolle>/defaults/main.yml` und kö
 - Installiert `privoxy` aus EPEL (wie `app_cli`; DNF muss EPEL bzw. einen Mirror auflösen).
 - Schreibt `/etc/privoxy/config` komplett aus einem Template und prüft es vor dem Ersetzen mit
   `privoxy --config-test`. Die Action-/Filter-Dateien des RPMs bleiben unverändert.
-- `app_privoxy_listen_address` (Default `127.0.0.1:8118`). Andere Adressen brauchen zusätzlich
-  einen Port in `common_dev_firewall_tcp_ports`.
-- `app_privoxy_forward_proxy` (Default `{{ proxy_fqdn }}:{{ proxy_port }}`) — Upstream für alle
-  Requests; leer = direkt.
+- Läuft im Playbook direkt nach `common_packages`, damit alle späteren Rollen über
+  `proxy_url` (= Privoxy) ins Netz kommen; Config-Änderungen werden sofort angewendet
+  (`flush_handlers`).
+- `app_privoxy_listen_address` (Default `{{ proxy_local_host }}:{{ proxy_local_port }}`). Andere
+  Adressen brauchen zusätzlich einen Port in `common_dev_firewall_tcp_ports`.
+- `app_privoxy_forward_proxy` (Default `{{ proxy_intern_host }}:{{ proxy_intern_port }}`) —
+  `forward /`, Upstream für alle Requests ohne eigene Regel; leer = direkt.
+- `app_privoxy_forward_rules` (Default `[]`) — Liste von `{pattern, proxy}` für einzelne Domains,
+  z.B. `.jetbrains.com` über den externen Proxy; `proxy: "."` = direkt. Privoxy nimmt die
+  **letzte** passende `forward`-Zeile, deshalb stehen die Regeln nach `forward /`.
 - `app_privoxy_direct_domains` (Default `[]`) — Domains am Upstream vorbei, z.B. `.firma.intern`.
   Loopback geht immer direkt.
 - `app_privoxy_filtering_enabled` (Default `false`) — Werbe-/Tracker-Filter von Privoxy.
@@ -409,8 +415,18 @@ common_cron_jobs:
 `common_nexus`-Rolle (Foundation — alle anderen Rollen referenzieren die Variablen):
 
 - `devmachine_nexus_fqdn` / `devmachine_nexus_scheme` / `devmachine_nexus_repository_path` — Nexus-Endpoint.
-- `proxy_fqdn` / `proxy_port` / `devmachine_proxy_scheme` — HTTP-Proxy.
-- `nexus_url`, `proxy_url` — aus obigen abgeleitet.
+- Drei Proxies, je `*_host` / `*_port`, daraus `proxy_intern_url`, `proxy_extern_url`,
+  `proxy_local_url` (Schema `devmachine_proxy_scheme`, lokal immer `http`):
+
+  | Proxy | Default | Wer nutzt ihn |
+  |---|---|---|
+  | `proxy_intern_*` | `intern.example.com:3128` | dnf (`dnf.conf`), podman (Pulls + Container-Env), SSH-ProxyCommand aus `app_keyring`, Privoxy `forward /` |
+  | `proxy_extern_*` | `extern.example.com:3128` | nur über Privoxy-Regeln (`app_privoxy_forward_rules`, z.B. `.jetbrains.com`) |
+  | `proxy_local_*` | `127.0.0.1:8118` (Privoxy) | `proxy_url`: `/etc/profile.d` (`HTTP(S)_PROXY`), VS Code, Maven, pyenv |
+
+  dnf und podman gehen bewusst direkt zum internen Proxy: dnf installiert Privoxy erst, und
+  in einem Container zeigt `127.0.0.1` auf den Container selbst.
+- `nexus_url`, `proxy_url` — abgeleitet; `proxy_url` = `proxy_local_url`.
 - `devmachine_dnf_repo_*` — Konfiguration des Nexus-DNF-Repos (Name, URL, GPG).
 - `devmachine_npm_registry_url`, `devmachine_pip_index_url`, `devmachine_pyenv_mirror_url` — Mirror-URLs.
 - `common_nexus_profile_path` (Default `/etc/profile.d/devmachine-nexus.sh`), `common_nexus_no_proxy`
@@ -421,7 +437,7 @@ common_cron_jobs:
 - `common_packages_dnf_config_path` (Default `/etc/dnf/dnf.conf`) — die Datei, die dnf auf RHEL 9
   liest; `/etc/yum.conf` ist nur ein Symlink darauf. Eine von älteren Rollenversionen geschriebene
   `/etc/dnf.conf` (wird von dnf nie gelesen) entfernt die Rolle.
-- `common_packages_proxy_url` (Default `{{ proxy_url }}`) — wird als `proxy=` in dnf.conf eingetragen.
+- `common_packages_proxy_url` (Default `{{ proxy_intern_url }}`) — wird als `proxy=` in dnf.conf eingetragen.
 - `common_packages_gpgcheck`, `common_packages_installonly_limit`, `common_packages_clean_requirements_on_remove`,
   `common_packages_keepcache`, `common_packages_best`, `common_packages_skip_if_unavailable` — dnf-Optionen.
 - `common_packages_full_update_enabled` (Default `false`) — wenn `true`, läuft `dnf update *`
@@ -579,7 +595,7 @@ Hinweise:
   Klartext auf der Platte.
 - Noch nicht auf einer RHEL-9.6-Maschine unter xrdp/XFCE durchgetestet — beim ersten Host prüfen.
 
-Empfohlen: nur `devmachine_nexus_fqdn` und `proxy_fqdn` pro Server setzen; die übrigen
+Empfohlen: nur `devmachine_nexus_fqdn` und die `proxy_*_host`/`proxy_*_port` setzen; die übrigen
 Nexus-/Proxy-URLs werden standardmäßig daraus abgeleitet.
 
 Passwordless sudo für `vm_owner[0]` ist **disabled by default**; setze `common_sudo_nopasswd: true`
