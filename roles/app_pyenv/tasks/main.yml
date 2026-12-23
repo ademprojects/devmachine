@@ -87,8 +87,14 @@
         export PYENV_ROOT="$HOME/{{ app_pyenv_install_subdir }}"
         export PATH="$PYENV_ROOT/bin:$PATH"
         export PYTHON_BUILD_MIRROR_URL="{{ app_pyenv_python_build_mirror_url }}"
+        {{ app_pyenv_skip_checksum_line }}
         eval "$($PYENV_ROOT/bin/pyenv init -)"
       fi
+  vars:
+    app_pyenv_skip_checksum_line: >-
+      {{ 'export PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1'
+         if app_pyenv_python_build_mirror_skip_checksum | bool
+         else '# PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM: off (mirror uses <sha256> layout)' }}
 
 - name: Discover bundled CPython source tarballs in role files
   ansible.builtin.set_fact:
@@ -155,6 +161,7 @@
     HOME: "{{ vm_owner_home }}"
     PYENV_ROOT: "{{ app_pyenv_install_dir }}"
     PYTHON_BUILD_MIRROR_URL: "{{ app_pyenv_python_build_mirror_url }}"
+    PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM: "{{ '1' if app_pyenv_python_build_mirror_skip_checksum | bool else '' }}"
     TMPDIR: "{{ app_pyenv_install_dir }}/build-tmp"
     HTTP_PROXY: "{{ app_pyenv_proxy_url }}"
     HTTPS_PROXY: "{{ app_pyenv_proxy_url }}"
